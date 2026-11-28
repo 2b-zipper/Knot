@@ -9,7 +9,7 @@
     <string name="language_name">日本語</string>
     <!-- Common -->
     <string name="settings_title">モジュールの設定</string>
-    <string name="settings_reset">設定のリセット</string>
+    <string name="settings_reset">設定をリセット</string>
     <string name="settings_reset_confirm">すべての設定をデフォルトに戻しますか？</string>
     <string name="settings_reset_ok">リセット</string>
     <string name="settings_yes">はい</string>
@@ -126,7 +126,7 @@
     <string name="profile_ts_mid_copied">MIDをコピーしました</string>
     <!-- Chat options -->
     <string name="opt_high_quality_photo_label">写真の送信品質を向上</string>
-    <string name="opt_high_quality_photo_desc">写真送信時の自動圧縮・リサイズを回避し、最高品質で送信できるようにします。設定の「高画質」よりもさらに高品質な送信が可能になります。</string>
+    <string name="opt_high_quality_photo_desc">写真送信時の自動圧縮とリサイズを回避し、最高品質で送信できるようにします。設定の「高画質」よりもさらに高品質な送信が可能になります。</string>
     <string name="opt_long_video_label">5分以上の動画を送信可能にする</string>
     <string name="opt_long_video_desc">動画送信時の5分の時間制限を解除し、長い動画を送信できるようにします。</string>
     <string name="opt_enable_mute_message_label">ミュートメッセージを有効化</string>
@@ -202,7 +202,7 @@
     <string name="opt_show_theme_on_sub_device_desc">サブ端末でログインした際、公式設定で非表示になる「着せかえ」項目を表示します。※着せかえショップは開けません。購入はメイン端末で行ってください。</string>
     <!-- Notification options -->
     <string name="opt_reaction_notification_label">リアクション通知</string>
-    <string name="opt_reaction_notification_desc">メッセージについたリアクションを通知します。※アプリを開くと送信されます。フォアグラウンドサービス化している場合、LINEを起動していなくても通知が届きます。</string>
+    <string name="opt_reaction_notification_desc">メッセージについたリアクションを通知します。※アプリを開くと送信されます。フォアグラウンドサービス化している場合、LINEを起動していなくても通知されます。</string>
     <string name="opt_reaction_notification_target_label">リアクション通知の対象</string>
     <string name="opt_reaction_notification_target_desc">リアクション通知の対象とするメッセージを選択します。すべてのメッセージはリアクションがついたすべてのメッセージを通知します。自分のメッセージのみは自分が送ったメッセージだけを通知します。</string>
     <string name="reaction_notif_target_all">すべてのメッセージ</string>
@@ -215,7 +215,7 @@
     <string name="opt_notification_mark_as_read_desc">トーク一覧の「既読にする」と同様に、メッセージ通知からトークを既読にして通知を消去するボタンを追加します。既読回避が有効な場合でも既読がつきます。</string>
     <string name="opt_remove_notification_mute_button_label">「通知をオフ」ボタンを非表示</string>
     <string name="opt_remove_notification_mute_button_desc">LINEの通知に表示される「通知をオフ」ボタンを削除します。</string>
-    <string name="opt_experimental_fcm_fix_desc">非root環境で通知が届かない問題を回避します。</string>
+    <string name="opt_experimental_fcm_fix_desc">非root環境で通知されない問題を回避します。</string>
     <string name="opt_fcm_fix_mode_desc">FCM Fixの動作モードを選択します。従来(Legyを維持)はLINE独自のストリーミング接続を維持して通知します。FIS(証明書を偽装)はFCMトークン発行時の署名を公式証明書に偽装します。</string>
     <string name="fcm_fix_mode_legy">従来(Legyを維持)</string>
     <string name="fcm_fix_mode_fis">FIS(証明書を偽装)</string>
@@ -224,7 +224,7 @@
     <string name="fcm_force_registration_started">FCMトークンの再登録を開始しました</string>
     <string name="fcm_force_registration_failed">FCMトークンの再登録を開始できませんでした</string>
     <string name="opt_line_foreground_keep_alive_label">LINEを常にフォアグラウンドサービス化する</string>
-    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCM修正がタスクキル後も動作します。非root環境で通知が届かなくなる問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
+    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCM Fixがタスクキル後も動作します。非root環境で通知されない問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
     <string name="opt_disable_custom_ringback_label">相手の呼出音を無効化</string>
     <string name="opt_disable_custom_ringback_desc">発信時に、相手が設定した曲ではなくデフォルトの呼出音を流します。</string>
     <string name="opt_use_custom_ringtone_label">着信音を差し替える</string>
@@ -255,7 +255,7 @@
     <string name="opt_restore_label">トーク履歴を復元</string>
     <string name="opt_restore_desc">バックアップファイルからトーク履歴を復元します。現在の履歴が上書きされます。</string>
     <!-- Foreground keep-alive notification -->
-    <string name="keep_alive_channel_name">LINE background</string>
+    <string name="keep_alive_channel_name">LINEバックグラウンド</string>
     <string name="keep_alive_notification_text">この常設通知は通知設定から非表示にできます。</string>
     <string name="keep_alive_notification_settings">通知設定</string>
     <!-- Stacked message notifications -->
