@@ -8,7 +8,7 @@
     <!-- Name of this language, shown in the picker -->
     <string name="language_name">日本語</string>
     <!-- Common -->
-    <string name="settings_title">モジュール設定</string>
+    <string name="settings_title">モジュールの設定</string>
     <string name="settings_reset">設定のリセット</string>
     <string name="settings_reset_confirm">すべての設定をデフォルトに戻しますか？</string>
     <string name="settings_reset_ok">リセット</string>
@@ -19,9 +19,9 @@
     <string name="settings_search_hint">設定を検索...</string>
     <!-- Categories -->
     <string name="cat_privacy">プライバシー</string>
-    <string name="cat_chat">チャット</string>
-    <string name="cat_display">画面表示</string>
-    <string name="cat_notification">通知・通話</string>
+    <string name="cat_chat">トーク</string>
+    <string name="cat_display">外観</string>
+    <string name="cat_notification">通知と通話</string>
     <string name="cat_storage">保存先</string>
     <string name="cat_backup">バックアップ</string>
     <string name="cat_system">システム</string>
@@ -35,23 +35,23 @@
     <string name="sec_chat_camera">カメラ</string>
     <string name="sec_chat_search">検索</string>
     <string name="sec_chat_room">トークルーム</string>
-    <string name="sec_ads_home">広告・ホーム</string>
+    <string name="sec_ads_home">広告とホーム</string>
     <string name="sec_tabs">タブ</string>
-    <string name="sec_header_btn">ヘッダボタン</string>
+    <string name="sec_header_btn">ヘッダーボタン</string>
     <string name="sec_ai">AI</string>
     <string name="sec_font">フォント</string>
     <string name="sec_theme">テーマ</string>
-    <string name="sec_notification_message">メッセージ通知</string>
+    <string name="sec_notification_message">メッセージの通知</string>
     <string name="sec_notification_delivery">通知の受信</string>
     <string name="sec_call">通話</string>
     <!-- Restart / warnings -->
     <string name="manager_restart_required">LINEの再起動が必要です</string>
     <string name="opt_restart_label">LINEを再起動</string>
     <string name="opt_restart_desc">Knotを読み込み直すためにLINEを再起動します。</string>
-    <string name="opt_reset_mappings_label">マッピングのリセット</string>
+    <string name="opt_reset_mappings_label">マッピングをリセット</string>
     <string name="opt_reset_mappings_desc">次回の起動時にLINEの難読化された名前を再検索します。</string>
     <string name="opt_reset_mappings_confirm">マッピングキャッシュを削除しますか？</string>
-    <string name="restart_title">再起動の確認</string>
+    <string name="restart_title">再起動が必要です</string>
     <string name="restart_message">設定を反映させるにはLINEの再起動が必要です。今すぐ再起動しますか？</string>
     <string name="restart_now_confirm">LINEを再起動しますか？</string>
     <string name="restart_ok">再起動</string>
@@ -59,11 +59,11 @@
     <string name="release_notes_open">GitHubで見る</string>
     <string name="warn_storage_unset">⚠ Knot: 保存先が未設定です。タップして設定してください。</string>
     <string name="warn_storage_permission_lost">⚠ Knot: 設定済みフォルダのストレージ権限が失われています。タップして再設定してください。</string>
-    <string name="unsupported_version_msg">このバージョンのLINEはサポートされていません。</string>
+    <string name="unsupported_version_msg">このバージョンのLINEは非対応です。</string>
     <string name="broken_features_title">一部の機能が動作しません</string>
-    <string name="broken_features_msg">LINE %1$s では、次の機能のフック先が見つからないため動作しません。</string>
+    <string name="broken_features_msg">LINE %1$sでは、次の機能のフック先が見つからないため動作しません。</string>
     <string name="patcher_warning_title">Fork版NPatchでパッチされていません</string>
-    <string name="patcher_warning_msg">このLINEは %1$s でパッチされています。非Root環境のKnotはFork版NPatch（NPatch for Knot）向けに作られているため、一部の機能が正しく動作しない場合があります。[READMEのインストール手順](%2$s)に従ってパッチし直してください。</string>
+    <string name="patcher_warning_msg">このLINEは %1$sでパッチされています。非Root環境のKnotはFork版NPatch (NPatch for Knot)向けに作られているため、一部の機能が正しく動作しない場合があります。[READMEのインストール手順](%2$s)に従ってパッチし直してください。</string>
     <string name="patcher_warning_readme_url" formatted="false">https://github.com/2b-zipper/Knot/blob/main/README.md#%E9%9D%9Eroot%E7%92%B0%E5%A2%83</string>
     <!-- Backup / restore -->
     <string name="backup_success">バックアップが完了しました。</string>
@@ -72,13 +72,13 @@
     <string name="restore_error">復元の実行中にエラーが発生しました。</string>
     <string name="restore_confirm_title">復元の確認</string>
     <string name="restore_confirm_msg">バックアップからトーク履歴を復元しますか？現在のデータはすべて上書きされ、完了後にアプリが再起動されます。</string>
-    <string name="restore_processing">復元処理中...</string>
+    <string name="restore_processing">復元中...</string>
     <string name="restore_preparing">準備中...</string>
     <!-- Read receipts -->
-    <string name="label_prevent_read">既読回避</string>
-    <string name="label_send_mark_read">送信後既読</string>
-    <string name="label_reaction_mark_read">リアクション後既読</string>
-    <string name="read_receipt_viewer">既読者確認</string>
+    <string name="label_prevent_read">既読を回避</string>
+    <string name="label_send_mark_read">送信後に既読</string>
+    <string name="label_reaction_mark_read">リアクション後に既読</string>
+    <string name="read_receipt_viewer">既読者を確認</string>
     <string name="unset_time_prefix">"取消日時: "</string>
     <string name="read_history_title">既読履歴</string>
     <string name="read_history_empty">履歴はありません</string>
@@ -88,7 +88,7 @@
     <string name="read_history_unknown_msg">(不明なメッセージ)</string>
     <string name="read_history_show_all">残り%1$d人を表示 ▼</string>
     <string name="read_history_collapse">折りたたむ ▲</string>
-    <string name="read_receipt_sheet_title">既読(%1$d)</string>
+    <string name="read_receipt_sheet_title">既読 (%1$d)</string>
     <string name="read_receipt_sheet_empty">まだ既読はありません</string>
     <!-- Message type placeholders -->
     <string name="msg_sticker">[スタンプ]</string>
@@ -102,8 +102,8 @@
     <string name="msg_album">[アルバム]</string>
     <string name="msg_post">[投稿]</string>
     <!-- Privacy options -->
-    <string name="opt_prevent_mark_as_read_label">プラスメニューに「既読回避」を追加</string>
-    <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読回避をON/OFFできるようになります。ONにすると「送信後既読」「リアクション後既読」オプションも表示されます。</string>
+    <string name="opt_prevent_mark_as_read_label">プラスメニューに「既読を回避」を追加</string>
+    <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読の回避をON/OFFできるようになります。ONにすると「送信後に既読」オプションも表示されます。</string>
     <string name="opt_record_read_history_label">既読履歴を記録</string>
     <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンから確認できます。</string>
     <string name="opt_enable_scroll_preview_label">スクロールプレビューを有効化</string>
@@ -112,15 +112,15 @@
     <string name="opt_classic_chat_list_menu_desc">トークリストを長押ししたときにトークのプレビューを出さず、メニューだけを表示します。「スクロールプレビューを有効化」有効時は無効です。※LINE 26.15.0以上のみ対応しています。</string>
     <string name="opt_permanent_hide_chat_label">トークを永久に非表示</string>
     <string name="opt_permanent_hide_chat_desc">新しいメッセージを受信しても非表示にしたトークが再表示されないようにします。有効にすると、トークタブ右上の「+」メニューから非表示トークの一時的な表示/非表示を切り替えられるようになります。表示中の非表示トークは、長押しメニューの「再表示」で非表示を解除できます。</string>
-    <string name="label_show_hidden_chats">非表示トークを表示</string>
+    <string name="label_show_hidden_chats">非表示のトークを表示</string>
     <string name="unhide_chat_confirm_message">このトークをトークリストに再表示しますか？</string>
-    <string name="opt_prevent_unsend_message_label">送信取り消し無効化</string>
-    <string name="opt_prevent_unsend_message_desc">相手がメッセージの送信を取り消しても、自分の端末には残るようにします。取り消されたメッセージにはアイコンが表示され、タップすることで取消日時を確認できます。</string>
+    <string name="opt_prevent_unsend_message_label">送信取消を無効化</string>
+    <string name="opt_prevent_unsend_message_desc">相手がメッセージを送信取消しても、自分の端末には残るようにします。送信取消されたメッセージにはアイコンが表示され、タップすることで取消日時を確認できます。</string>
     <string name="opt_show_profile_timestamps_label">プロフィールに詳細情報を表示</string>
     <string name="opt_show_profile_timestamps_desc">友だちのプロフィール画面の右上にⓘアイコンを追加します。タップすると、MID・友だち追加・お気に入り登録・プロフィール更新の日時をダイアログで表示します。記録がない項目は「—」と表示されます。</string>
     <string name="profile_ts_friend_created">友だち追加</string>
     <string name="profile_ts_favorite">お気に入り</string>
-    <string name="profile_ts_profile_updated">プロフ更新</string>
+    <string name="profile_ts_profile_updated">プロフィール更新</string>
     <string name="profile_ts_dialog_title">プロフィール情報</string>
     <string name="profile_ts_copy_mid">MIDをコピー</string>
     <string name="profile_ts_mid_copied">MIDをコピーしました</string>
@@ -131,17 +131,17 @@
     <string name="opt_long_video_desc">動画送信時の5分の時間制限を解除し、長い動画を送信できるようにします。</string>
     <string name="opt_enable_mute_message_label">ミュートメッセージを有効化</string>
     <string name="opt_enable_mute_message_desc">LINEラボから削除されたミュートメッセージ機能を有効化します。</string>
-    <string name="opt_use_default_camera_label">標準カメラを使用</string>
-    <string name="opt_use_default_camera_desc">LINE内蔵カメラの代わりに端末の標準カメラアプリを使用します。</string>
-    <string name="opt_mute_camera_shutter_label">LINE内蔵カメラを無音化</string>
-    <string name="opt_mute_camera_shutter_desc">LINE内蔵カメラのシャッター音を無音にします。標準カメラ使用時は無効です。</string>
-    <string name="opt_search_by_member_label">メンバーでトーク内検索</string>
-    <string name="opt_search_by_member_desc">検索ボックス内の虫眼鏡アイコンを押すことで、メンバーを選んでそのユーザーのメッセージのみを絞り込み検索できるようにします。</string>
-    <string name="opt_search_min_1_char_label">1文字からトーク内検索</string>
+    <string name="opt_use_default_camera_label">標準のカメラを使用する</string>
+    <string name="opt_use_default_camera_desc">LINEの内蔵カメラの代わりに端末の標準カメラアプリを使用します。</string>
+    <string name="opt_mute_camera_shutter_label">LINEの内蔵カメラを無音化</string>
+    <string name="opt_mute_camera_shutter_desc">LINEの内蔵カメラのシャッター音を無音にします。標準カメラの使用時は無効です。</string>
+    <string name="opt_search_by_member_label">メンバーでトーク内を検索</string>
+    <string name="opt_search_by_member_desc">検索ボックス内の虫眼鏡アイコンをタップでメンバーを選択し、そのユーザーのメッセージのみを絞り込み検索できるようにします。</string>
+    <string name="opt_search_min_1_char_label">1文字からトーク内を検索</string>
     <string name="opt_search_min_1_char_desc">トーク内検索の最低文字数を2文字から1文字に緩和します。</string>
     <string name="opt_keyword_assist_in_search_bar_label">検索キーワードアシストを検索バーに埋め込む</string>
     <string name="opt_keyword_assist_in_search_bar_desc">トーク内検索の下に表示される「Agent iの検索キーワードアシスト」の行を消し、検索バーの中のボタンでオン/オフを切り替えられるようにします。※LINE 26.15.0以上のみ対応しています。</string>
-    <string name="opt_show_seconds_in_chat_time_label">チャットの時刻に秒を表示</string>
+    <string name="opt_show_seconds_in_chat_time_label">トークの時刻に秒を表示する</string>
     <string name="opt_show_seconds_in_chat_time_desc">各メッセージ横の時刻表示に秒を追加します。 (例: 12:34 → 12:34:56)</string>
     <string name="opt_select_all_in_edit_mode_label">メッセージ削除画面に全選択ボタンを追加</string>
     <string name="opt_select_all_in_edit_mode_desc">メッセージ削除画面の下部に、すべてのメッセージを選択・選択解除できるボタンを追加します。</string>
@@ -160,7 +160,7 @@
     <string name="opt_remove_ads_label">広告を非表示</string>
     <string name="opt_remove_ads_desc">トークリスト上部やホーム画面などに表示される広告を非表示にします。</string>
     <string name="opt_remove_home_recommendations_label">ホームのおすすめ/フィードを非表示</string>
-    <string name="opt_remove_home_recommendations_desc">ホーム画面（HOME26を含む）に表示されるおすすめコンテンツやフィードを非表示にします。</string>
+    <string name="opt_remove_home_recommendations_desc">ホーム画面(HOME26を含む)に表示されるおすすめコンテンツやフィードを非表示にします。</string>
     <string name="opt_remove_home_services_label">ホームのサービス一覧を非表示</string>
     <string name="opt_remove_home_services_desc">ホーム画面に表示されるサービス一覧を非表示にします。</string>
     <string name="opt_remove_tab_news_label">ニュース/通話タブを非表示</string>
@@ -176,7 +176,7 @@
     <string name="opt_hide_tab_text_label">タブラベルを非表示</string>
     <string name="opt_hide_tab_text_desc">下部タブのアイコン下のテキストを非表示にします。</string>
     <string name="opt_home_tab_type_label">ホームの種類を変更</string>
-    <string name="opt_home_tab_type_desc">ホームタブの種類を変更します。従来のホームに戻す場合は\"HOME\"を選択してください。</string>
+    <string name="opt_home_tab_type_desc">ホームタブの種類を変更します。従来のホームに戻す場合は「HOME」を選択してください。</string>
     <string name="home_type_default">デフォルト</string>
     <string name="opt_remove_ai_friends_button_label">AI Friendsボタンを非表示</string>
     <string name="opt_remove_ai_friends_button_desc">トークタブ右上の「AI Friends」ボタンを非表示にします。</string>
@@ -191,13 +191,13 @@
     <string name="opt_use_custom_font_label">カスタムフォントを有効にする</string>
     <string name="opt_use_custom_font_desc">選択したフォントファイルをアプリ全体に適用します。反映にはアプリの再起動が必要です。</string>
     <string name="opt_custom_font_path_label">フォントファイルを選択</string>
-    <string name="opt_custom_font_path_desc">使用するフォントファイル (.ttf / .otf) を選択します。</string>
+    <string name="opt_custom_font_path_desc">使用するフォントファイル(.ttf / .otf)を選択します。</string>
     <string name="file_choose_other">別のファイルを選択</string>
     <string name="file_clear">削除</string>
     <string name="opt_use_amoled_theme_label">AMOLEDテーマを適用する</string>
     <string name="opt_use_amoled_theme_desc">AMOLEDテーマを適用します。\"ダークモードでは「ブラック」着せかえを適用\"をオフにする必要があります。メニューやダイアログもAMOLEDの配色に揃えます。</string>
     <string name="opt_force_dark_mode_ui_label">着せかえ適用中もダークモードUIを維持</string>
-    <string name="opt_force_dark_mode_ui_desc">着せかえ適用時にライト表示になる長押しメニューやダイアログを、\"ダークモードでは「ブラック」着せかえを適用\"設定に関わらずダークに固定します。「AMOLEDテーマを適用する」有効時はそちらに含まれるため無効です。</string>
+    <string name="opt_force_dark_mode_ui_desc">着せかえ適用時にライト表示になる長押しメニューやダイアログを、ダークモードでは「ブラック」着せかえを適用の設定に関わらずダークに固定します。「AMOLEDテーマを適用する」有効時はそちらに含まれるため無効です。</string>
     <string name="opt_show_theme_on_sub_device_label">サブ端末で着せかえ項目を表示</string>
     <string name="opt_show_theme_on_sub_device_desc">サブ端末でログインした際、公式設定で非表示になる「着せかえ」項目を表示します。※着せかえショップは開けません。購入はメイン端末で行ってください。</string>
     <!-- Notification options -->
@@ -216,15 +216,15 @@
     <string name="opt_remove_notification_mute_button_label">「通知をオフ」ボタンを非表示</string>
     <string name="opt_remove_notification_mute_button_desc">LINEの通知に表示される「通知をオフ」ボタンを削除します。</string>
     <string name="opt_experimental_fcm_fix_desc">非root環境で通知が届かない問題を回避します。</string>
-    <string name="opt_fcm_fix_mode_desc">FCM Fixの動作モードを選択します。従来（Legy維持）はLINE独自のストリーミング接続を維持して通知を届けます。FIS（証明書偽装）はFCMトークン発行時の署名を公式証明書に偽装します。</string>
-    <string name="fcm_fix_mode_legy">従来（Legy維持）</string>
-    <string name="fcm_fix_mode_fis">FIS（証明書偽装）</string>
+    <string name="opt_fcm_fix_mode_desc">FCM Fixの動作モードを選択します。従来(Legyを維持)はLINE独自のストリーミング接続を維持して通知します。FIS(証明書を偽装)はFCMトークン発行時の署名を公式証明書に偽装します。</string>
+    <string name="fcm_fix_mode_legy">従来(Legyを維持)</string>
+    <string name="fcm_fix_mode_fis">FIS(証明書を偽装)</string>
     <string name="opt_fcm_force_registration_label">FCMトークンを再登録</string>
-    <string name="opt_fcm_force_registration_desc">通知が届かない場合に、LINEのFCMトークンを再取得します。</string>
+    <string name="opt_fcm_force_registration_desc">通知されない場合に、LINEのFCMトークンを再取得します。</string>
     <string name="fcm_force_registration_started">FCMトークンの再登録を開始しました</string>
     <string name="fcm_force_registration_failed">FCMトークンの再登録を開始できませんでした</string>
     <string name="opt_line_foreground_keep_alive_label">LINEを常にフォアグラウンドサービス化する</string>
-    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCMFixがタスクキル後も動作します。非root環境で通知が届かなくなる問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
+    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCM修正がタスクキル後も動作します。非root環境で通知が届かなくなる問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
     <string name="opt_disable_custom_ringback_label">相手の呼出音を無効化</string>
     <string name="opt_disable_custom_ringback_desc">発信時に、相手が設定した曲ではなくデフォルトの呼出音を流します。</string>
     <string name="opt_use_custom_ringtone_label">着信音を差し替える</string>
@@ -238,21 +238,21 @@
     <string name="ringtone_editor_save">保存</string>
     <string name="ringtone_editor_saving">保存中…</string>
     <!-- System options -->
-    <string name="opt_spoof_version_unsend_only_label">送信取り消しの時間制限を延長</string>
-    <string name="opt_spoof_version_unsend_only_desc">送信取り消し時のみ、取り消し期限が24時間だった最後のバージョンである15.16.2に偽装し、1時間の時間制限を24時間に戻します。</string>
-    <string name="opt_fix_signature_mismatch_label">公式署名を偽装</string>
+    <string name="opt_spoof_version_unsend_only_label">送信取消の時間制限を延長</string>
+    <string name="opt_spoof_version_unsend_only_desc">送信取消時のみ、送信取消の期限が24時間だった最後のバージョンである15.16.2に偽装し、1時間の時間制限を24時間に戻します。</string>
+    <string name="opt_fix_signature_mismatch_label">公式の署名を偽装</string>
     <string name="opt_fix_signature_mismatch_desc">パッチ済みのLINEで、フォントのダウンロードや生体認証の連携などに失敗する問題を回避します。</string>
     <string name="opt_fix_downgrade_crash_label">ダウングレード後のクラッシュを修正</string>
-    <string name="opt_fix_downgrade_crash_desc">LINEを古いバージョンに戻したときに起動できなくなる問題を修正します。新しいバージョンで更新された一部のデータ (キャッシュなど) は削除されます。トーク履歴などの本体のデータには触れません。</string>
+    <string name="opt_fix_downgrade_crash_desc">LINEを古いバージョンに戻したときに起動できなくなる問題を修正します。新しいバージョンで更新された一部のデータ(キャッシュなど)は削除されます。トーク履歴などの本体のデータには触れません。</string>
     <string name="opt_debug_menu_label">振ってデバッグメニューを開く</string>
     <string name="opt_debug_menu_desc">端末を振ると、ログやフックの状態を確認できるデバッグメニューを開きます。</string>
     <!-- Storage / backup rows -->
     <string name="desc_path_row">モジュールの設定ファイルなどが保存されるディレクトリを選択します。</string>
     <string name="desc_path_permission_lost">このフォルダへのストレージ権限が失われています。タップしてフォルダを再選択してください。</string>
-    <string name="desc_reset_row">すべてのモジュール設定をデフォルト状態に戻します。</string>
-    <string name="opt_backup_label">トーク履歴のバックアップ</string>
+    <string name="desc_reset_row">すべてのモジュール設定をデフォルトの状態に戻します。</string>
+    <string name="opt_backup_label">トーク履歴をバックアップ</string>
     <string name="opt_backup_desc">現在のトーク履歴を保存先にバックアップします。</string>
-    <string name="opt_restore_label">トーク履歴の復元</string>
+    <string name="opt_restore_label">トーク履歴を復元</string>
     <string name="opt_restore_desc">バックアップファイルからトーク履歴を復元します。現在の履歴が上書きされます。</string>
     <!-- Foreground keep-alive notification -->
     <string name="keep_alive_channel_name">LINE background</string>
