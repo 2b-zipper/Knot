@@ -103,7 +103,7 @@
     <string name="msg_post">[投稿]</string>
     <!-- Privacy options -->
     <string name="opt_prevent_mark_as_read_label">プラスメニューに「既読を回避」を追加</string>
-    <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読の回避をON/OFFできるようになります。ONにすると「送信後に既読」オプションも表示されます。</string>
+    <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読の回避をON/OFFできるようになります。ONにすると「送信後に既読」「リアクション後に既読」オプションも表示されます。</string>
     <string name="opt_record_read_history_label">既読履歴を記録</string>
     <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンから確認できます。</string>
     <string name="opt_enable_scroll_preview_label">スクロールプレビューを有効化</string>
