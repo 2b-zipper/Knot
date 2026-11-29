@@ -195,9 +195,9 @@
     <string name="file_choose_other">別のファイルを選択</string>
     <string name="file_clear">削除</string>
     <string name="opt_use_amoled_theme_label">AMOLEDテーマを適用する</string>
-    <string name="opt_use_amoled_theme_desc">AMOLEDテーマを適用します。\"ダークモードでは「ブラック」着せかえを適用\"をオフにする必要があります。メニューやダイアログもAMOLEDの配色に揃えます。</string>
+    <string name="opt_use_amoled_theme_desc">AMOLEDテーマを適用します。『ダークモードでは「ブラック」着せかえを適用』をオフにする必要があります。メニューやダイアログもAMOLEDの配色に揃えます。</string>
     <string name="opt_force_dark_mode_ui_label">着せかえ適用中もダークモードUIを維持</string>
-    <string name="opt_force_dark_mode_ui_desc">着せかえ適用時にライト表示になる長押しメニューやダイアログを、ダークモードでは「ブラック」着せかえを適用の設定に関わらずダークに固定します。「AMOLEDテーマを適用する」有効時はそちらに含まれるため無効です。</string>
+    <string name="opt_force_dark_mode_ui_desc">着せかえ適用時にライト表示になる長押しメニューやダイアログを、『ダークモードでは「ブラック」着せかえを適用』の設定に関わらずダークに固定します。「AMOLEDテーマを適用する」有効時はそちらに含まれるため無効です。</string>
     <string name="opt_show_theme_on_sub_device_label">サブ端末で着せかえ項目を表示</string>
     <string name="opt_show_theme_on_sub_device_desc">サブ端末でログインした際、公式設定で非表示になる「着せかえ」項目を表示します。※着せかえショップは開けません。購入はメイン端末で行ってください。</string>
     <!-- Notification options -->
@@ -240,7 +240,7 @@
     <!-- System options -->
     <string name="opt_spoof_version_unsend_only_label">送信取消の時間制限を延長</string>
     <string name="opt_spoof_version_unsend_only_desc">送信取消時のみ、送信取消の期限が24時間だった最後のバージョンである15.16.2に偽装し、1時間の時間制限を24時間に戻します。</string>
-    <string name="opt_fix_signature_mismatch_label">公式の署名を偽装</string>
+    <string name="opt_fix_signature_mismatch_label">公式の署名に偽装</string>
     <string name="opt_fix_signature_mismatch_desc">パッチ済みのLINEで、フォントのダウンロードや生体認証の連携などに失敗する問題を回避します。</string>
     <string name="opt_fix_downgrade_crash_label">ダウングレード後のクラッシュを修正</string>
     <string name="opt_fix_downgrade_crash_desc">LINEを古いバージョンに戻したときに起動できなくなる問題を修正します。新しいバージョンで更新された一部のデータ(キャッシュなど)は削除されます。トーク履歴などの本体のデータには触れません。</string>
