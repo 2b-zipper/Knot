@@ -195,9 +195,9 @@
     <string name="file_choose_other">選擇其他檔案</string>
     <string name="file_clear">刪除</string>
     <string name="opt_use_amoled_theme_label">套用AMOLED主題</string>
-    <string name="opt_use_amoled_theme_desc">套用AMOLED主題。必須關閉\"深色模式時套用「黑色」主題\"。選單與對話框也會套用AMOLED的配色。</string>
+    <string name="opt_use_amoled_theme_desc">套用AMOLED主題。必須關閉『深色模式時套用「黑色」主題』。選單與對話框也會套用AMOLED的配色。</string>
     <string name="opt_force_dark_mode_ui_label">套用主題時仍維持深色介面</string>
-    <string name="opt_force_dark_mode_ui_desc">將套用主題時會變成淺色的長按選單與對話框固定為深色，不受\"深色模式時套用「黑色」主題\"設定影響。啟用「套用AMOLED主題」時已包含此功能，因此無須開啟。</string>
+    <string name="opt_force_dark_mode_ui_desc">將套用主題時會變成淺色的長按選單與對話框固定為深色，不受『深色模式時套用「黑色」主題』設定影響。啟用「套用AMOLED主題」時已包含此功能，因此無須開啟。</string>
     <string name="opt_show_theme_on_sub_device_label">在副裝置顯示主題項目</string>
     <string name="opt_show_theme_on_sub_device_desc">顯示以副裝置登入時會被LINE隱藏的「主題」項目。※無法開啟主題小舖，請在主要裝置上購買。</string>
     <!-- Notification options -->
