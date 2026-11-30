@@ -58,6 +58,13 @@ final class HeaderRules {
             helper,
             "jp.naver.line.android.common.view.header.HeaderButton",
             c.main.headerButtonTypeClass);
+    c.main.methodSetHeaderButtonImage =
+        f.methodOf(
+            helper,
+            "jp.naver.line.android.common.view.header.HeaderButton",
+            c.main.headerButtonTypeClass,
+            "int",
+            "boolean");
     c.main.methodSetHeaderButtonVisibility =
         f.method(
             helper,

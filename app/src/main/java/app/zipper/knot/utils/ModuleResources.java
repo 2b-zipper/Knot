@@ -8,7 +8,9 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
 import android.os.Build;
+import android.util.DisplayMetrics;
 import app.zipper.knot.Knot;
 import app.zipper.knot.R;
 import app.zipper.knot.SettingsStore;
@@ -82,14 +84,47 @@ public final class ModuleResources {
   }
 
   public static Drawable drawable(String name) {
-    Resources res = resources();
+    return drawable(baseContext(), name);
+  }
+
+  public static Drawable drawable(Context context, String name) {
+    Context target = context != null ? context : baseContext();
+    Resources res = resourcesFor(language(), target);
     if (res == null) return null;
     try {
       int id = res.getIdentifier(name, "drawable", MODULE_PACKAGE);
-      return id == 0 ? null : res.getDrawable(id, null);
+      if (id == 0) return null;
+      Drawable drawable = res.getDrawable(id, null);
+      return matchDensity(drawable, res, target != null ? target.getResources() : null);
     } catch (Throwable t) {
       return null;
     }
+  }
+
+  private static Drawable matchDensity(Drawable drawable, Resources srcRes, Resources dstRes) {
+    if (drawable == null || srcRes == null || dstRes == null) return drawable;
+    float srcDensity = srcRes.getDisplayMetrics().density;
+    float dstDensity = dstRes.getDisplayMetrics().density;
+    if (srcDensity <= 0f || dstDensity <= 0f || Math.abs(srcDensity - dstDensity) < 0.001f) {
+      return drawable;
+    }
+    int srcW = drawable.getIntrinsicWidth();
+    int srcH = drawable.getIntrinsicHeight();
+    if (srcW <= 0 || srcH <= 0) return drawable;
+    float scale = dstDensity / srcDensity;
+    int dstW = Math.max(1, Math.round(srcW * scale));
+    int dstH = Math.max(1, Math.round(srcH * scale));
+    return new DrawableWrapper(drawable) {
+      @Override
+      public int getIntrinsicWidth() {
+        return dstW;
+      }
+
+      @Override
+      public int getIntrinsicHeight() {
+        return dstH;
+      }
+    };
   }
 
   public static Bitmap bitmap(String name, int sizePx) {
@@ -166,17 +201,25 @@ public final class ModuleResources {
     return Locale.forLanguageTag(tag.replace('_', '-'));
   }
 
-  private static String keyOf(String lang) {
-    return lang.isEmpty() ? "system:" + Locale.getDefault().toLanguageTag() : lang;
+  private static String keyOf(String lang, Context host) {
+    String langKey = lang.isEmpty() ? "system:" + Locale.getDefault().toLanguageTag() : lang;
+    if (host == null) return langKey;
+    DisplayMetrics dm = host.getResources().getDisplayMetrics();
+    return langKey + "@" + dm.densityDpi + "x" + Float.floatToRawIntBits(dm.density);
   }
 
   private static Resources resourcesFor(String tag) {
+    return resourcesFor(tag, baseContext());
+  }
+
+  private static Resources resourcesFor(String tag, Context host) {
     String lang = tag != null ? tag : LANGUAGE_SYSTEM;
-    String key = keyOf(lang);
+    Context target = host != null ? host : baseContext();
+    String key = keyOf(lang, target);
     synchronized (ModuleResources.class) {
       Resources existing = cachedByKey.get(key);
       if (existing != null) return existing;
-      Resources built = build(lang);
+      Resources built = build(lang, target);
       if (built != null) {
         cachedByKey.put(key, built);
         return built;
@@ -188,14 +231,15 @@ public final class ModuleResources {
 
   private static Resources resources() {
     String lang = language();
-    String key = keyOf(lang);
+    Context target = baseContext();
+    String key = keyOf(lang, target);
 
     Resources current = cached;
     if (current != null && key.equals(cachedKey)) return current;
 
     synchronized (ModuleResources.class) {
       if (cached != null && key.equals(cachedKey)) return cached;
-      Resources resolved = resourcesFor(lang);
+      Resources resolved = resourcesFor(lang, target);
       if (resolved == null) return cached;
       cached = resolved;
       cachedKey = key;
@@ -203,28 +247,24 @@ public final class ModuleResources {
     }
   }
 
-  private static Resources build(String lang) {
-    Context host = baseContext();
+  private static Resources build(String lang, Context host) {
     if (host == null) return null;
 
-    Configuration config = null;
+    Configuration config = new Configuration(host.getResources().getConfiguration());
     if (!lang.isEmpty()) {
-      config = new Configuration(host.getResources().getConfiguration());
       config.setLocale(localeOf(lang));
     }
 
     try {
       if (MODULE_PACKAGE.equals(host.getPackageName())) {
-        return (config == null ? host : host.createConfigurationContext(config)).getResources();
+        return (lang.isEmpty() ? host : host.createConfigurationContext(config)).getResources();
       }
 
       PackageManager pm = host.getPackageManager();
-      if (config == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         ApplicationInfo info = applicationInfo(host);
         if (info == null) return null;
-        return config == null
-            ? pm.getResourcesForApplication(info)
-            : pm.getResourcesForApplication(info, config);
+        return pm.getResourcesForApplication(info, config);
       }
 
       // No Configuration overload below API 31, and building a Resources over the shared
@@ -234,7 +274,7 @@ public final class ModuleResources {
           .getResources();
     } catch (Throwable t) {
       logResolveFailure(t);
-      return lang.isEmpty() ? null : build("");
+      return lang.isEmpty() ? null : build("", host);
     }
   }
 

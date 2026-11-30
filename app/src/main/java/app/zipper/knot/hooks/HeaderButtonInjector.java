@@ -1,11 +1,10 @@
 package app.zipper.knot.hooks;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.Window;
-import android.widget.LinearLayout;
+import android.widget.ImageView;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
@@ -14,15 +13,18 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.ModuleResources;
-import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.WeakHashMap;
 
 public class HeaderButtonInjector implements BaseHook {
 
+  private static final int ICON_ID = 0x64000012;
+  private static final String ICON_DRAWABLE = "ic_book";
+  private static final String APPCOMPAT_IMAGE_VIEW = "androidx.appcompat.widget.AppCompatImageView";
+
   private static final ThreadLocal<Boolean> sCreating = new ThreadLocal<>();
-  private static final java.util.WeakHashMap<Object, Object> sHelperToControllerMap =
-      new java.util.WeakHashMap<>();
-  private Class<?> headerInterfaceAClass;
-  private ClassLoader classLoader;
+  private static final WeakHashMap<Object, Object> sHelperToControllerMap = new WeakHashMap<>();
 
   @Override
   public void hook(KnotConfig options, LoadParam lpparam) throws Throwable {
@@ -30,18 +32,18 @@ public class HeaderButtonInjector implements BaseHook {
     if (config == null || config.chatHeader.headerController.isEmpty()) return;
 
     try {
+      hookIcon(lpparam.classLoader);
+
       Class<?> headerControllerClass =
           Reflect.findClass(config.chatHeader.headerController, lpparam.classLoader);
       Class<?> headerHelperClass =
           Reflect.findClass(config.chatHeader.headerHelper, lpparam.classLoader);
       Class<?> headerButtonTypeEnum =
           Reflect.findClass(config.main.headerButtonTypeClass, lpparam.classLoader);
-      headerInterfaceAClass = Reflect.findClass(config.main.headerInterfaceA, lpparam.classLoader);
-      classLoader = lpparam.classLoader;
       final Object slotFarLeft =
           Reflect.getStaticObjectField(headerButtonTypeEnum, config.main.slotFarLeft);
 
-      java.util.List<Object> ctorParams = new java.util.ArrayList<>();
+      List<Object> ctorParams = new ArrayList<>();
       ctorParams.add(config.chatHeader.chatHistoryActivity);
       ctorParams.add(config.chatHeader.chatHistoryActivity);
       ctorParams.add(Window.class);
@@ -123,6 +125,24 @@ public class HeaderButtonInjector implements BaseHook {
     }
   }
 
+  private static void hookIcon(ClassLoader cl) {
+    try {
+      Knot.module
+          .hook(Reflect.findMethodExact(APPCOMPAT_IMAGE_VIEW, cl, "setImageResource", int.class))
+          .intercept(
+              chain -> {
+                if ((int) chain.getArg(0) != ICON_ID) return chain.proceed();
+                ImageView view = (ImageView) chain.getThisObject();
+                Drawable icon = ModuleResources.drawable(view.getContext(), ICON_DRAWABLE);
+                if (icon == null) return chain.proceed();
+                view.setImageDrawable(icon);
+                return null;
+              });
+    } catch (Throwable t) {
+      Knot.log("Knot: header icon hook failed: " + t.getMessage());
+    }
+  }
+
   private void scheduleInjectionWithRetry(
       View headerView, Object controller, Object slot, LineVersion.Config config, int attempt) {
     if (attempt >= 5) return;
@@ -169,77 +189,23 @@ public class HeaderButtonInjector implements BaseHook {
   private void injectButton(Object controller, Object slot, LineVersion.Config config) {
     if (Boolean.TRUE.equals(sCreating.get())) return;
     if (isInEditMode(controller, config)) return;
+    if (config.main.methodSetHeaderButtonImage.isEmpty()) return;
     try {
       sCreating.set(Boolean.TRUE);
       Object headerHelper = Reflect.getObjectField(controller, config.main.fieldHeaderHelper);
       if (headerHelper == null) return;
       sHelperToControllerMap.put(headerHelper, controller);
 
-      final Context context =
-          (Context) Reflect.getObjectField(controller, config.main.fieldChatActivity);
-      if (context == null) return;
-
-      Drawable icon = ModuleResources.drawable("ic_book");
-      if (icon == null) return;
-
-      // Use stable setButtonImageViewDrawable API to avoid per-version config
       Object headerButton =
-          Reflect.callMethod(headerHelper, config.main.methodGetHeaderButtonView, slot);
-
-      if (headerButton == null) {
-        // LINE cleared the button; re-create it via methodSetHeaderButton with a no-op proxy
-        try {
-          Object noopProxy =
-              Proxy.newProxyInstance(
-                  classLoader,
-                  new Class<?>[] {headerInterfaceAClass},
-                  (p, m, args) -> {
-                    Class<?> rt = m.getReturnType();
-                    if (rt == boolean.class) return Boolean.FALSE;
-                    if (rt == int.class) return 0;
-                    if (rt == long.class) return 0L;
-                    if (rt == float.class) return 0f;
-                    if (rt == double.class) return 0d;
-                    if (rt == short.class) return (short) 0;
-                    if (rt == byte.class) return (byte) 0;
-                    if (rt == char.class) return '\0';
-                    return null;
-                  });
-          Reflect.callMethod(controller, config.main.methodSetHeaderButton, slot, noopProxy);
-          headerButton =
-              Reflect.callMethod(headerHelper, config.main.methodGetHeaderButtonView, slot);
-        } catch (Throwable t) {
-          Knot.log("Knot: button recreate error: " + t.getMessage());
-        }
-      }
-
+          Reflect.callMethod(
+              headerHelper, config.main.methodSetHeaderButtonImage, slot, ICON_ID, true);
       if (headerButton == null) return;
-      Reflect.callMethod(headerButton, config.main.methodSetButtonImageDrawable, icon);
 
       Reflect.callMethod(
           headerHelper,
           config.main.methodSetHeaderLabel,
           slot,
           ModuleResources.get(R.string.read_receipt_viewer));
-
-      Reflect.callMethod(headerHelper, config.main.methodSetHeaderButtonVisibility, slot, 0);
-
-      try {
-        if (headerButton instanceof LinearLayout) {
-          LinearLayout layout = (LinearLayout) headerButton;
-          layout.setGravity(android.view.Gravity.CENTER);
-          int padding = (int) (7 * context.getResources().getDisplayMetrics().density);
-          layout.setPadding(padding, 0, padding, 0);
-
-          android.view.ViewGroup.LayoutParams lp = layout.getLayoutParams();
-          if (lp != null) {
-            lp.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
-            layout.setLayoutParams(lp);
-          }
-        }
-      } catch (Throwable t) {
-        Knot.log("Knot: layout error: " + t.getMessage());
-      }
 
       Reflect.callMethod(
           headerHelper,
@@ -249,7 +215,6 @@ public class HeaderButtonInjector implements BaseHook {
             @Override
             public void onClick(View v) {
               try {
-                Knot.log("Knot: Clicked!");
                 Activity activity =
                     (Activity) Reflect.getObjectField(controller, config.main.fieldChatActivity);
                 if (activity == null) return;
@@ -280,6 +245,8 @@ public class HeaderButtonInjector implements BaseHook {
               }
             }
           });
+
+      Reflect.callMethod(headerHelper, config.main.methodSetHeaderButtonVisibility, slot, 0);
 
     } catch (Throwable t) {
       Knot.log("Knot: injection error: " + t.getMessage());

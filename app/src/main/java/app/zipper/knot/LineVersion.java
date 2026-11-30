@@ -344,7 +344,7 @@ public class LineVersion {
       public String methodSetHeaderLabel = "";
       public String methodSetHeaderButtonVisibility = "";
       public String methodGetHeaderButtonView = "";
-      public String methodSetButtonImageDrawable = "setButtonImageViewDrawable";
+      public String methodSetHeaderButtonImage = "";
       public String methodSetHeaderOnClickListener = "";
       public String methodRefreshNavHeader = "";
       public String methodHeaderSetTitle = "setTitle";
