@@ -412,9 +412,10 @@ final class NotificationRules {
 
     c.notificationFix.lineFcmServiceBaseClass = f.classUsing("Firebase-Messaging-Intent-Handle");
     c.notificationFix.lineFcmDispatchMethod =
-        f.method(
+        f.methodOf(
             c.notificationFix.lineFcmServiceClass,
-            MethodMatcher.create().usingEqStrings("android.intent.action.BATTERY_CHANGED"));
+            "void",
+            c.notificationFix.firebaseRemoteMessageClass);
     c.notificationFix.lineFcmOwnershipMethod =
         f.method(
             c.notificationFix.lineFcmServiceClass,
