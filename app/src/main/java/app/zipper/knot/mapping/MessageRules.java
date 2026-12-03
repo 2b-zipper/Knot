@@ -4,13 +4,17 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
 import org.luckypray.dexkit.result.FieldData;
 import org.luckypray.dexkit.result.MethodData;
+import org.luckypray.dexkit.result.UsingFieldData;
 
 final class MessageRules {
 
@@ -21,7 +25,8 @@ final class MessageRules {
     MessageRules::userAgent,
     MessageRules::messageRow,
     MessageRules::incomingMessage,
-    MessageRules::operations
+    MessageRules::operations,
+    MessageRules::premiumBlock
   };
 
   private MessageRules() {}
@@ -320,5 +325,142 @@ final class MessageRules {
             MethodMatcher.create()
                 .addUsingField(
                     FieldMatcher.create().name("CHANNEL_PAAK_AUTHENTICATION_REQUESTED")));
+  }
+
+  private static void premiumBlock(Finder f, LineVersion.Config c) {
+    String profileEntity =
+        f.classUsing("ProfileEntity(snapshotTimeMillis=", ", shouldHideFromList=");
+    String contactEntity = f.classUsing("ContactEntity(mid=", ", profileEntity=");
+    String contactRequiredPart = f.classUsing("RequiredPart(mid=", ", profileEntity=");
+    String contactProfileUpdate = f.classUsing("Profile(mid=", ", profileEntity=");
+    String contactData = f.classUsing("ContactData(mid=", ", shouldHideFromList=");
+    String friendEntity = f.classUsing("FriendEntity(updatedTimeMillis=", ", overriddenName=");
+    String blockedDetailEntity =
+        f.classUsing("BlockedDetailEntity(updatedTimeMillis=", ", isPremiumBlocked=");
+
+    LineVersion.Config.PremiumBlock pb = c.premiumBlock;
+    String shouldHide = f.propertyField(profileEntity, "shouldHideFromList");
+    pb.profileEntityClass = profileEntity;
+    pb.profileEntityShouldHideField = shouldHide;
+    pb.profileEntityNameField = f.propertyField(profileEntity, "profileName");
+    pb.contactEntityClass = contactEntity;
+    pb.contactEntityMidField = f.fieldOf(contactEntity, "java.lang.String");
+    pb.contactEntityProfileField = f.fieldOf(contactEntity, profileEntity);
+    pb.contactEntityFriendField = f.fieldOf(contactEntity, friendEntity);
+    pb.contactEntityBlockedField = f.fieldOf(contactEntity, blockedDetailEntity);
+    pb.contactRequiredPartClass = contactRequiredPart;
+    pb.contactRequiredPartMidField = f.fieldOf(contactRequiredPart, "java.lang.String");
+    pb.contactRequiredPartProfileField = f.fieldOf(contactRequiredPart, profileEntity);
+    pb.contactRequiredPartFriendField = f.fieldOf(contactRequiredPart, friendEntity);
+    pb.contactRequiredPartBlockedField = f.fieldOf(contactRequiredPart, blockedDetailEntity);
+    pb.contactProfileUpdateClass = contactProfileUpdate;
+    pb.contactProfileUpdateMidField = f.fieldOf(contactProfileUpdate, "java.lang.String");
+    pb.contactProfileUpdateProfileField = f.fieldOf(contactProfileUpdate, profileEntity);
+    pb.friendEntityTypeField = f.propertyField(friendEntity, "type");
+    pb.blockedDetailTypeField = f.propertyField(blockedDetailEntity, "type");
+    pb.contactDataClass = contactData;
+    pb.contactDataShouldHideField = f.propertyField(contactData, "shouldHideFromList");
+
+    resolvePremiumBlockAdapters(f, pb, profileEntity, shouldHide);
+
+    String handlers = Finder.packageOf(c.message.processorClass);
+    pb.notifiedUpdateProfileHandlerClass =
+        Finder.outer(
+            f.classAnnotatedIn(
+                handlers, "jp.naver.line.android.talkop.processor.impl.NOTIFIED_UPDATE_PROFILE"));
+    pb.methodNotifiedUpdateProfile =
+        f.method(
+            pb.notifiedUpdateProfileHandlerClass,
+            MethodMatcher.create()
+                .paramCount(3)
+                .addUsingField(FieldMatcher.create().name("TALK_OPERATION")));
+  }
+
+  private static void resolvePremiumBlockAdapters(
+      Finder f, LineVersion.Config.PremiumBlock pb, String profileEntity, String shouldHide) {
+    if (profileEntity.isEmpty() || shouldHide.isEmpty()) return;
+    FieldData field = f.fieldData(profileEntity, FieldMatcher.create().name(shouldHide));
+    if (field == null) return;
+
+    List<MethodData> insertMatches = new ArrayList<>();
+    List<MethodData> updateRequiredMatches = new ArrayList<>();
+    List<MethodData> updateProfileMatches = new ArrayList<>();
+    List<MethodData> mapperMatches = new ArrayList<>();
+
+    for (MethodData consumer : collectFieldConsumers(field, profileEntity)) {
+      List<String> params = consumer.getParamTypeNames();
+      if ("void".equals(consumer.getReturnTypeName())
+          && params.size() == 2
+          && "java.lang.Object".equals(params.get(1))) {
+        Set<String> refs = referencedClasses(consumer);
+        if (!pb.contactEntityClass.isEmpty() && refs.contains(pb.contactEntityClass)) {
+          insertMatches.add(consumer);
+        } else if (!pb.contactRequiredPartClass.isEmpty()
+            && refs.contains(pb.contactRequiredPartClass)) {
+          updateRequiredMatches.add(consumer);
+        } else if (!pb.contactProfileUpdateClass.isEmpty()
+            && refs.contains(pb.contactProfileUpdateClass)) {
+          updateProfileMatches.add(consumer);
+        }
+      } else if (!pb.contactDataClass.isEmpty()
+          && pb.contactDataClass.equals(consumer.getReturnTypeName())) {
+        mapperMatches.add(consumer);
+      }
+    }
+
+    MethodData insert = singleOrNull(insertMatches);
+    if (insert != null) {
+      pb.insertContactAdapterClass = insert.getClassName();
+      pb.insertContactAdapterMethod = insert.getName();
+    }
+    MethodData updateRequired = singleOrNull(updateRequiredMatches);
+    if (updateRequired != null) {
+      pb.updateRequiredAdapterClass = updateRequired.getClassName();
+      pb.updateRequiredAdapterMethod = updateRequired.getName();
+    }
+    MethodData updateProfile = singleOrNull(updateProfileMatches);
+    if (updateProfile != null) {
+      pb.updateProfileAdapterClass = updateProfile.getClassName();
+      pb.updateProfileAdapterMethod = updateProfile.getName();
+    }
+    MethodData mapper = singleOrNull(mapperMatches);
+    if (mapper != null) {
+      pb.contactMapperClass = mapper.getClassName();
+      pb.contactMapperMethod = mapper.getName();
+    }
+  }
+
+  private static List<MethodData> collectFieldConsumers(FieldData field, String owner) {
+    List<MethodData> consumers = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
+    for (MethodData reader : field.getReaders()) {
+      if (!reader.isMethod()) continue;
+      addConsumer(reader, consumers, seen);
+      if (owner.equals(reader.getClassName())
+          && reader.getParamCount() == 0
+          && "boolean".equals(reader.getReturnTypeName())) {
+        for (MethodData caller : reader.getCallers()) {
+          if (caller.isMethod()) addConsumer(caller, consumers, seen);
+        }
+      }
+    }
+    return consumers;
+  }
+
+  private static Set<String> referencedClasses(MethodData method) {
+    Set<String> refs = new HashSet<>();
+    for (UsingFieldData u : method.getUsingFields()) refs.add(u.getField().getClassName());
+    for (MethodData callee : method.getInvokes()) refs.add(callee.getClassName());
+    return refs;
+  }
+
+  private static MethodData singleOrNull(List<MethodData> matches) {
+    return matches.size() == 1 ? matches.get(0) : null;
+  }
+
+  private static void addConsumer(MethodData m, List<MethodData> consumers, Set<String> seen) {
+    String key =
+        m.getClassName() + "#" + m.getName() + m.getParamTypeNames() + ":" + m.getReturnTypeName();
+    if (seen.add(key)) consumers.add(m);
   }
 }

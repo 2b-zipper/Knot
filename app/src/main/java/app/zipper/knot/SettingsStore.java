@@ -46,6 +46,7 @@ public class SettingsStore {
   private static final String UNSEND_HISTORY_FILE = "knot_unsend_history.bin";
   private static final String READ_HISTORY_FILE = "knot_read_history.bin";
   private static final String EDIT_HISTORY_FILE = "knot_edit_history.bin";
+  private static final String PREMIUM_BLOCKERS_FILE = "knot_premium_blockers.bin";
 
   private static final byte[] UNSEND_HISTORY_MAGIC = {'K', 'U', 'H', '1'};
   private static final byte[] READ_HISTORY_MAGIC = {'K', 'R', 'H', '1'};
@@ -316,6 +317,21 @@ public class SettingsStore {
   public static void saveEditHistory(JSONObject json) {
     try {
       writeJson(EDIT_HISTORY_FILE, json);
+    } catch (Throwable ignored) {
+    }
+  }
+
+  public static JSONObject loadPremiumBlockers() {
+    try {
+      return readJson(PREMIUM_BLOCKERS_FILE);
+    } catch (Throwable e) {
+      return new JSONObject();
+    }
+  }
+
+  public static void savePremiumBlockers(JSONObject json) {
+    try {
+      writeJson(PREMIUM_BLOCKERS_FILE, json);
     } catch (Throwable ignored) {
     }
   }

@@ -308,6 +308,14 @@ public final class Reflect {
     }
   }
 
+  public static boolean getBooleanField(Object obj, String name) {
+    try {
+      return findField(obj.getClass(), name).getBoolean(obj);
+    } catch (IllegalAccessException e) {
+      throw new RuntimeException(e);
+    }
+  }
+
   public static void setBooleanField(Object obj, String name, boolean value) {
     try {
       findField(obj.getClass(), name).setBoolean(obj, value);

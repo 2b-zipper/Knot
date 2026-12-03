@@ -31,6 +31,7 @@
     <string name="sec_privacy_chat_list">トークリスト</string>
     <string name="sec_privacy_message">メッセージ</string>
     <string name="sec_privacy_profile">プロフィール</string>
+    <string name="sec_privacy_friends">友だち</string>
     <string name="sec_chat_send">送信</string>
     <string name="sec_chat_camera">カメラ</string>
     <string name="sec_chat_search">検索</string>
@@ -124,6 +125,8 @@
     <string name="profile_ts_dialog_title">プロフィール情報</string>
     <string name="profile_ts_copy_mid">MIDをコピー</string>
     <string name="profile_ts_mid_copied">MIDをコピーしました</string>
+    <string name="opt_prevent_premium_block_label">プレミアムブロックによる友だち削除を防止</string>
+    <string name="opt_prevent_premium_block_desc">相手がプレミアムブロックを使用しても、自分の友だちリストから相手が消えないようにブロックし、通知でお知らせします。</string>
     <!-- Chat options -->
     <string name="opt_high_quality_photo_label">写真の送信品質を向上</string>
     <string name="opt_high_quality_photo_desc">写真送信時の自動圧縮とリサイズを回避し、最高品質で送信できるようにします。設定の「高画質」よりもさらに高品質な送信が可能になります。</string>
@@ -264,6 +267,9 @@
     </plurals>
     <!-- Notifications / tooltips -->
     <string name="reaction_notif_title">%1$sが以下のメッセージにリアクションしました</string>
+    <string name="premium_block_notif_channel">プレミアムブロック防止</string>
+    <string name="premium_block_notif_title">プレミアムブロックをブロックしました</string>
+    <string name="premium_block_notif_body">%1$sによるプレミアムブロックでの友だちリストからの削除をブロックしました</string>
     <string name="tooltip_settings_long_press">長押しでKnotの設定を開けます</string>
     <string name="tooltip_search_by_member">タップしてメンバーごとに絞り込み検索</string>
     <string name="search_by_member_title">メンバーで絞り込み</string>

@@ -141,6 +141,7 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.preventUnsendMessage, UnsendProtector.class);
     add(f, o.spoofVersionUnsendOnly, VersionSpoof.class);
     add(f, o.showProfileTimestamps, ProfileTimestampsHook.class);
+    add(f, o.preventPremiumBlock, PreventPremiumBlockHook.class);
     add(f, o.enableMuteMessage, MuteMessageHook.class);
     add(f, o.highQualityPhoto, ImageQuality.class);
     add(f, o.longVideo, LongVideoHook.class);

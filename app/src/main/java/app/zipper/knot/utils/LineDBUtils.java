@@ -64,6 +64,38 @@ public class LineDBUtils {
     return null;
   }
 
+  public static class ContactRelation {
+    public final boolean isFriend;
+    public final boolean isBlocked;
+    public final String name;
+
+    public ContactRelation(boolean isFriend, boolean isBlocked, String name) {
+      this.isFriend = isFriend;
+      this.isBlocked = isBlocked;
+      this.name = name;
+    }
+  }
+
+  public static ContactRelation resolveContactRelation(String mid) {
+    if (mid == null || mid.isEmpty()) return null;
+    try (SQLiteDatabase db = openReadOnlyDatabase("contact")) {
+      if (db == null) return null;
+      String sql =
+          "SELECT friend_type, blocked_detail_type,"
+              + " coalesce(overridden_name, address_book_name, profile_name)"
+              + " FROM contacts WHERE mid = ? LIMIT 1";
+      try (Cursor cursor = db.rawQuery(sql, new String[] {mid})) {
+        if (cursor.moveToFirst()) {
+          return new ContactRelation(
+              cursor.getInt(0) > 0, cursor.getInt(1) > 0, cursor.getString(2));
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: resolveContactRelation failed: " + t);
+    }
+    return null;
+  }
+
   public static class MemberProfile {
     public final String name;
     public final String picturePath;

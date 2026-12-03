@@ -75,6 +75,7 @@ public class LineVersion {
     public Message message = new Message();
     public KeywordAssist keywordAssist = new KeywordAssist();
     public PermanentHideChat permanentHideChat = new PermanentHideChat();
+    public PremiumBlock premiumBlock = new PremiumBlock();
 
     public static class KeywordAssist {
       @Since("26.15.0")
@@ -913,6 +914,39 @@ public class LineVersion {
       public String methodAlphaModifier = "";
       public String chatListRowBinderClass = "";
       public String methodChatListRowBind = "";
+    }
+
+    public static class PremiumBlock {
+      public String profileEntityClass = "";
+      public String profileEntityShouldHideField = "";
+      public String profileEntityNameField = "";
+      public String contactEntityClass = "";
+      public String contactEntityMidField = "";
+      public String contactEntityProfileField = "";
+      public String contactEntityFriendField = "";
+      public String contactEntityBlockedField = "";
+      public String contactRequiredPartClass = "";
+      public String contactRequiredPartMidField = "";
+      public String contactRequiredPartProfileField = "";
+      public String contactRequiredPartFriendField = "";
+      public String contactRequiredPartBlockedField = "";
+      public String contactProfileUpdateClass = "";
+      public String contactProfileUpdateMidField = "";
+      public String contactProfileUpdateProfileField = "";
+      public String friendEntityTypeField = "";
+      public String blockedDetailTypeField = "";
+      public String insertContactAdapterClass = "";
+      public String insertContactAdapterMethod = "";
+      public String updateRequiredAdapterClass = "";
+      public String updateRequiredAdapterMethod = "";
+      public String updateProfileAdapterClass = "";
+      public String updateProfileAdapterMethod = "";
+      public String contactMapperClass = "";
+      public String contactMapperMethod = "";
+      public String contactDataClass = "";
+      public String contactDataShouldHideField = "";
+      public String notifiedUpdateProfileHandlerClass = "";
+      public String methodNotifiedUpdateProfile = "";
     }
   }
 

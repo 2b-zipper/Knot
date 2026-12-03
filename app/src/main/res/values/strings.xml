@@ -36,6 +36,7 @@
     <string name="sec_privacy_chat_list">Chat list</string>
     <string name="sec_privacy_message">Messages</string>
     <string name="sec_privacy_profile">Profile</string>
+    <string name="sec_privacy_friends">Friends</string>
     <string name="sec_chat_send">Sending</string>
     <string name="sec_chat_camera">Camera</string>
     <string name="sec_chat_search">Search</string>
@@ -141,6 +142,8 @@
     <string name="profile_ts_mid" translatable="false">MID</string>
     <string name="profile_ts_copy_mid">Copy MID</string>
     <string name="profile_ts_mid_copied">MID copied</string>
+    <string name="opt_prevent_premium_block_label">Prevent friend removal by Premium Block</string>
+    <string name="opt_prevent_premium_block_desc">Blocks others from hiding themselves from your friend list via Premium Block and notifies you when it happens.</string>
 
     <!-- Chat options -->
     <string name="opt_high_quality_photo_label">Improve photo send quality</string>
@@ -305,6 +308,9 @@
 
     <!-- Notifications / tooltips -->
     <string name="reaction_notif_title">%1$s reacted to the following message</string>
+    <string name="premium_block_notif_channel">Premium block protection</string>
+    <string name="premium_block_notif_title">Blocked a Premium Block</string>
+    <string name="premium_block_notif_body">Blocked %1$s from removing themselves from your friend list via Premium Block</string>
     <string name="tooltip_settings_long_press">Long-press to open Knot settings</string>
     <string name="tooltip_search_by_member">Tap to filter by member</string>
 

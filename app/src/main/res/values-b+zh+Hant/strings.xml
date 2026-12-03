@@ -31,6 +31,7 @@
     <string name="sec_privacy_chat_list">聊天列表</string>
     <string name="sec_privacy_message">訊息</string>
     <string name="sec_privacy_profile">個人檔案</string>
+    <string name="sec_privacy_friends">好友</string>
     <string name="sec_chat_send">傳送</string>
     <string name="sec_chat_camera">相機</string>
     <string name="sec_chat_search">搜尋</string>
@@ -124,6 +125,8 @@
     <string name="profile_ts_dialog_title">個人檔案資訊</string>
     <string name="profile_ts_copy_mid">複製MID</string>
     <string name="profile_ts_mid_copied">已複製MID</string>
+    <string name="opt_prevent_premium_block_label">防止因進階封鎖移除好友</string>
+    <string name="opt_prevent_premium_block_desc">即使對方使用進階封鎖，也會阻擋對方從你的好友名單中消失，並透過通知提醒你。</string>
     <!-- Chat options -->
     <string name="opt_high_quality_photo_label">提升照片傳送品質</string>
     <string name="opt_high_quality_photo_desc">略過傳送照片時的自動壓縮與縮放，以最高品質傳送。品質比LINE設定中的「高畫質」更好。</string>
@@ -264,6 +267,9 @@
     </plurals>
     <!-- Notifications / tooltips -->
     <string name="reaction_notif_title">%1$s對以下訊息做出了表情貼回應</string>
+    <string name="premium_block_notif_channel">進階封鎖防護</string>
+    <string name="premium_block_notif_title">已阻擋進階封鎖</string>
+    <string name="premium_block_notif_body">已阻擋 %1$s 透過進階封鎖將自己從你的好友名單中移除</string>
     <string name="tooltip_settings_long_press">長按即可開啟Knot的設定</string>
     <string name="tooltip_search_by_member">點擊以依成員篩選</string>
     <string name="search_by_member_title">依成員篩選</string>

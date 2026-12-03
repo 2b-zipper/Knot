@@ -185,6 +185,7 @@ public class Main extends XposedModule {
     if (options.useDefaultCamera.enabled) applyHook(new UseDefaultCameraHook(), lpparam);
     if (options.muteCameraShutter.enabled) applyHook(new CameraShutterMuteHook(), lpparam);
     if (options.showProfileTimestamps.enabled) later.add(ProfileTimestampsHook::new);
+    if (options.preventPremiumBlock.enabled) applyHook(new PreventPremiumBlockHook(), lpparam);
 
     if (options.removeAds.enabled) applyHook(new RemoveAds(), lpparam);
     if (options.removeHomeRecommendations.enabled || options.removeHomeServices.enabled) {
