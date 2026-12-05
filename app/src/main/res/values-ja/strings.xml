@@ -236,6 +236,8 @@
     <string name="opt_custom_ringtone_path_desc">着信音として使用する音声ファイルを選択します。</string>
     <string name="opt_silent_call_recording_label">通話録音の通知・アナウンスを無効化</string>
     <string name="opt_silent_call_recording_desc">通話レコーディング時に、相手への録音通知や画面表示、および録音開始・終了の音声ガイダンスを無効化します。※LINE 26.16.0以上のみ対応しています。</string>
+    <string name="opt_disable_incoming_call_in_call_label">通話中は通話の着信許可をオフにする</string>
+    <string name="opt_disable_incoming_call_in_call_desc">通話中のみLINEの「通話の着信許可」を自動でオフにし、通話終了後に元に戻します。通話前からオフだった場合は変更しません。</string>
     <string name="ringtone_editor_title">着信音</string>
     <string name="ringtone_editor_unsupported">この音声ファイルは使用できません。</string>
     <string name="ringtone_editor_save">保存</string>

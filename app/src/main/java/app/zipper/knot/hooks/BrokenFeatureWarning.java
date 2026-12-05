@@ -191,6 +191,7 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.disableCustomRingback, DisableCustomRingbackHook.class);
     add(f, o.useCustomRingtone, CustomRingtoneHook.class);
     add(f, o.silentCallRecording, SilentCallRecordingHook.class);
+    add(f, o.disableIncomingCallInCall, DisableIncomingCallInCallHook.class);
     add(f, o.fixSignatureMismatch, SignatureSpoofHook.class);
     add(f, o.fixDowngradeCrash, RoomDowngradeHook.class);
     return f;

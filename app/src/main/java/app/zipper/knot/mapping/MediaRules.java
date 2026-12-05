@@ -4,11 +4,14 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.List;
 import org.luckypray.dexkit.query.enums.UsingType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.result.ClassData;
+import org.luckypray.dexkit.result.FieldData;
 import org.luckypray.dexkit.result.MethodData;
 
 final class MediaRules {
@@ -16,6 +19,7 @@ final class MediaRules {
   static final Mappings.Section[] SECTIONS = {
     MediaRules::callTone,
     MediaRules::callRecording,
+    MediaRules::callIncoming,
     MediaRules::camera,
     MediaRules::font,
     MediaRules::imageQuality,
@@ -121,6 +125,67 @@ final class MediaRules {
       c.callRecording.methodGuideA = guides.get(0).getName();
       c.callRecording.methodGuideB = guides.get(1).getName();
     }
+  }
+
+  private static void callIncoming(Finder f, LineVersion.Config c) {
+    String manager = f.classUsing("_key_voip_state_");
+    c.callIncoming.stateObserverClass =
+        f.classAnnotatedIn(
+            Finder.packageOf(manager),
+            "com.linecorp.voip2.common.base.session.CallSessionManager$state$2");
+    c.callIncoming.stateObserverMethod =
+        f.method(
+            c.callIncoming.stateObserverClass,
+            sig("java.lang.Object", "java.lang.Object", "java.lang.Object"));
+
+    String connected = f.classUsing("Connected(callId=", ", service=", ", isVideo=");
+    c.callIncoming.connectingStateClass =
+        f.classUsing("Connecting(callId=", ", service=", ", isVideo=");
+    c.callIncoming.connectedStateClass = connected;
+    c.callIncoming.idleStateClass =
+        f.clsIn(
+            Finder.packageOf(connected),
+            ClassMatcher.create().superClass(Finder.outer(connected)).usingEqStrings("Idle"));
+
+    FieldData incomingKey =
+        f.fieldData(
+            "jp.naver.line.android.db.generalkv.dao.a",
+            FieldMatcher.create().name("NOTI_INCOMING_CALL_ENABLE"));
+    if (incomingKey == null) return;
+
+    List<MethodData> getters = new ArrayList<>();
+    for (MethodData reader : incomingKey.getReaders()) {
+      if (reader.isMethod()
+          && reader.getParamCount() == 0
+          && "boolean".equals(reader.getReturnTypeName())) {
+        getters.add(reader);
+      }
+    }
+    if (getters.size() != 1) return;
+
+    MethodData getter = getters.get(0);
+    String impl = getter.getClassName();
+    c.callIncoming.methodIsAllowVoiceCall = getter.getName();
+    c.callIncoming.methodSetAllowVoiceCall = f.methodOf(impl, "boolean", "boolean");
+
+    ClassData implData = f.classData(impl);
+    if (implData == null) return;
+    List<String> ifaces = new ArrayList<>();
+    for (ClassData iface : implData.getInterfaces()) {
+      ifaces.add(iface.getName());
+    }
+    c.callIncoming.voipSettingInterfaceClass =
+        f.classAmong(
+            ifaces,
+            ClassMatcher.create()
+                .addField(
+                    FieldMatcher.create()
+                        .modifiers(Modifier.STATIC)
+                        .type(ClassMatcher.create().superClass(c.services.keyClass))));
+    c.callIncoming.voipSettingKeyField =
+        f.field(
+            c.callIncoming.voipSettingInterfaceClass,
+            FieldMatcher.create().modifiers(Modifier.STATIC));
   }
 
   private static void camera(Finder f, LineVersion.Config c) {

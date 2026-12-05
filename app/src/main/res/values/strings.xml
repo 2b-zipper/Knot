@@ -270,6 +270,8 @@
     <string name="opt_custom_ringtone_path_desc">Choose the audio file to use as the ringtone.</string>
     <string name="opt_silent_call_recording_label">Silent call recording</string>
     <string name="opt_silent_call_recording_desc">Disables notifying the other party, onscreen recording indicators, and audio announcements when recording a call. Note: requires LINE 26.16.0 or later.</string>
+    <string name="opt_disable_incoming_call_in_call_label">Disable incoming calls during a call</string>
+    <string name="opt_disable_incoming_call_in_call_desc">Automatically turns off LINE\'s \"Allow voice calls\" setting while you are on a call, and restores it when the call ends. If it was already off, it stays off.</string>
     <string name="ringtone_editor_title">Ringtone</string>
     <string name="ringtone_editor_unsupported">This audio file can\'t be used.</string>
     <string name="ringtone_editor_save">Save</string>

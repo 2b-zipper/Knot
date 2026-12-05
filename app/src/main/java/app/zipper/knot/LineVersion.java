@@ -59,6 +59,7 @@ public class LineVersion {
     public Camera camera = new Camera();
     public CallTone callTone = new CallTone();
     public CallRecording callRecording = new CallRecording();
+    public CallIncoming callIncoming = new CallIncoming();
     public MuteMessage muteMessage = new MuteMessage();
     public ScrollPreview scrollPreview = new ScrollPreview();
     public Iab iab = new Iab();
@@ -217,6 +218,18 @@ public class LineVersion {
 
       @Since("26.16.0")
       public String methodGuideB = "";
+    }
+
+    public static class CallIncoming {
+      public String stateObserverClass = "";
+      public String stateObserverMethod = "";
+      public String connectingStateClass = "";
+      public String connectedStateClass = "";
+      public String idleStateClass = "";
+      public String voipSettingInterfaceClass = "";
+      public String voipSettingKeyField = "";
+      public String methodIsAllowVoiceCall = "";
+      public String methodSetAllowVoiceCall = "";
     }
 
     public static class MuteMessage {
