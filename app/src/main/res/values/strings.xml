@@ -35,8 +35,7 @@
     <string name="sec_privacy_read">Read receipts</string>
     <string name="sec_privacy_chat_list">Chat list</string>
     <string name="sec_privacy_message">Messages</string>
-    <string name="sec_privacy_profile">Profile</string>
-    <string name="sec_privacy_friends">Friends</string>
+    <string name="sec_privacy_profile_friends">Profile and Friends</string>
     <string name="sec_chat_send">Sending</string>
     <string name="sec_chat_camera">Camera</string>
     <string name="sec_chat_search">Search</string>

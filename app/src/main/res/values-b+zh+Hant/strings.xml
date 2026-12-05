@@ -30,8 +30,7 @@
     <string name="sec_privacy_read">已讀</string>
     <string name="sec_privacy_chat_list">聊天列表</string>
     <string name="sec_privacy_message">訊息</string>
-    <string name="sec_privacy_profile">個人檔案</string>
-    <string name="sec_privacy_friends">好友</string>
+    <string name="sec_privacy_profile_friends">個人檔案與好友</string>
     <string name="sec_chat_send">傳送</string>
     <string name="sec_chat_camera">相機</string>
     <string name="sec_chat_search">搜尋</string>

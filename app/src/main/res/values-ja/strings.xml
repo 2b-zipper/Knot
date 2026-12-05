@@ -30,8 +30,7 @@
     <string name="sec_privacy_read">既読</string>
     <string name="sec_privacy_chat_list">トークリスト</string>
     <string name="sec_privacy_message">メッセージ</string>
-    <string name="sec_privacy_profile">プロフィール</string>
-    <string name="sec_privacy_friends">友だち</string>
+    <string name="sec_privacy_profile_friends">プロフィールと友だち</string>
     <string name="sec_chat_send">送信</string>
     <string name="sec_chat_camera">カメラ</string>
     <string name="sec_chat_search">検索</string>
