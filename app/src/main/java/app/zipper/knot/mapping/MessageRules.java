@@ -12,6 +12,7 @@ import java.util.Set;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.result.ClassData;
 import org.luckypray.dexkit.result.FieldData;
 import org.luckypray.dexkit.result.MethodData;
 import org.luckypray.dexkit.result.UsingFieldData;
@@ -337,11 +338,11 @@ final class MessageRules {
     String friendEntity = f.classUsing("FriendEntity(updatedTimeMillis=", ", overriddenName=");
     String blockedDetailEntity =
         f.classUsing("BlockedDetailEntity(updatedTimeMillis=", ", isPremiumBlocked=");
+    String contactDao = f.classUsing("            AND NOT is_deleted_from_block_list");
 
     LineVersion.Config.PremiumBlock pb = c.premiumBlock;
-    String shouldHide = f.propertyField(profileEntity, "shouldHideFromList");
     pb.profileEntityClass = profileEntity;
-    pb.profileEntityShouldHideField = shouldHide;
+    pb.profileEntityShouldHideField = f.propertyField(profileEntity, "shouldHideFromList");
     pb.profileEntityNameField = f.propertyField(profileEntity, "profileName");
     pb.contactEntityClass = contactEntity;
     pb.contactEntityMidField = f.fieldOf(contactEntity, "java.lang.String");
@@ -361,7 +362,15 @@ final class MessageRules {
     pb.contactDataClass = contactData;
     pb.contactDataShouldHideField = f.propertyField(contactData, "shouldHideFromList");
 
-    resolvePremiumBlockAdapters(f, pb, profileEntity, shouldHide);
+    resolvePremiumBlockAdapters(f, pb, contactDao);
+    if (!pb.contactDataClass.isEmpty()) {
+      MethodMatcher mapperMatcher = MethodMatcher.create().returnType(pb.contactDataClass);
+      pb.contactMapperClass =
+          f.clsIn(
+              "com.linecorp.line.mainchatdata.contact.local.present",
+              ClassMatcher.create().addMethod(mapperMatcher));
+      pb.contactMapperMethod = f.method(pb.contactMapperClass, mapperMatcher);
+    }
 
     String handlers = Finder.packageOf(c.message.processorClass);
     pb.notifiedUpdateProfileHandlerClass =
@@ -377,34 +386,38 @@ final class MessageRules {
   }
 
   private static void resolvePremiumBlockAdapters(
-      Finder f, LineVersion.Config.PremiumBlock pb, String profileEntity, String shouldHide) {
-    if (profileEntity.isEmpty() || shouldHide.isEmpty()) return;
-    FieldData field = f.fieldData(profileEntity, FieldMatcher.create().name(shouldHide));
-    if (field == null) return;
+      Finder f, LineVersion.Config.PremiumBlock pb, String contactDao) {
+    ClassData daoData = f.classData(contactDao);
+    if (daoData == null) return;
 
+    String innerPrefix = contactDao + "$";
     List<MethodData> insertMatches = new ArrayList<>();
     List<MethodData> updateRequiredMatches = new ArrayList<>();
     List<MethodData> updateProfileMatches = new ArrayList<>();
-    List<MethodData> mapperMatches = new ArrayList<>();
 
-    for (MethodData consumer : collectFieldConsumers(field, profileEntity)) {
-      List<String> params = consumer.getParamTypeNames();
-      if ("void".equals(consumer.getReturnTypeName())
-          && params.size() == 2
-          && "java.lang.Object".equals(params.get(1))) {
-        Set<String> refs = referencedClasses(consumer);
+    for (FieldData field : daoData.getFields()) {
+      String adapterType = field.getTypeName();
+      if (!adapterType.startsWith(innerPrefix)) continue;
+      ClassData adapterData = f.classData(adapterType);
+      if (adapterData == null) continue;
+      for (MethodData method : adapterData.getMethods()) {
+        if (!method.isMethod()) continue;
+        List<String> params = method.getParamTypeNames();
+        if (!"void".equals(method.getReturnTypeName())
+            || params.size() != 2
+            || !"java.lang.Object".equals(params.get(1))) {
+          continue;
+        }
+        Set<String> refs = referencedClasses(method);
         if (!pb.contactEntityClass.isEmpty() && refs.contains(pb.contactEntityClass)) {
-          insertMatches.add(consumer);
+          insertMatches.add(method);
         } else if (!pb.contactRequiredPartClass.isEmpty()
             && refs.contains(pb.contactRequiredPartClass)) {
-          updateRequiredMatches.add(consumer);
+          updateRequiredMatches.add(method);
         } else if (!pb.contactProfileUpdateClass.isEmpty()
             && refs.contains(pb.contactProfileUpdateClass)) {
-          updateProfileMatches.add(consumer);
+          updateProfileMatches.add(method);
         }
-      } else if (!pb.contactDataClass.isEmpty()
-          && pb.contactDataClass.equals(consumer.getReturnTypeName())) {
-        mapperMatches.add(consumer);
       }
     }
 
@@ -423,28 +436,6 @@ final class MessageRules {
       pb.updateProfileAdapterClass = updateProfile.getClassName();
       pb.updateProfileAdapterMethod = updateProfile.getName();
     }
-    MethodData mapper = singleOrNull(mapperMatches);
-    if (mapper != null) {
-      pb.contactMapperClass = mapper.getClassName();
-      pb.contactMapperMethod = mapper.getName();
-    }
-  }
-
-  private static List<MethodData> collectFieldConsumers(FieldData field, String owner) {
-    List<MethodData> consumers = new ArrayList<>();
-    Set<String> seen = new HashSet<>();
-    for (MethodData reader : field.getReaders()) {
-      if (!reader.isMethod()) continue;
-      addConsumer(reader, consumers, seen);
-      if (owner.equals(reader.getClassName())
-          && reader.getParamCount() == 0
-          && "boolean".equals(reader.getReturnTypeName())) {
-        for (MethodData caller : reader.getCallers()) {
-          if (caller.isMethod()) addConsumer(caller, consumers, seen);
-        }
-      }
-    }
-    return consumers;
   }
 
   private static Set<String> referencedClasses(MethodData method) {
@@ -456,11 +447,5 @@ final class MessageRules {
 
   private static MethodData singleOrNull(List<MethodData> matches) {
     return matches.size() == 1 ? matches.get(0) : null;
-  }
-
-  private static void addConsumer(MethodData m, List<MethodData> consumers, Set<String> seen) {
-    String key =
-        m.getClassName() + "#" + m.getName() + m.getParamTypeNames() + ":" + m.getReturnTypeName();
-    if (seen.add(key)) consumers.add(m);
   }
 }

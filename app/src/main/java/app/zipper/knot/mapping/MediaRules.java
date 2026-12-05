@@ -4,14 +4,20 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.enums.UsingType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
 import org.luckypray.dexkit.result.ClassData;
-import org.luckypray.dexkit.result.FieldData;
 import org.luckypray.dexkit.result.MethodData;
 
 final class MediaRules {
@@ -129,63 +135,101 @@ final class MediaRules {
 
   private static void callIncoming(Finder f, LineVersion.Config c) {
     String manager = f.classUsing("_key_voip_state_");
-    c.callIncoming.stateObserverClass =
-        f.classAnnotatedIn(
-            Finder.packageOf(manager),
-            "com.linecorp.voip2.common.base.session.CallSessionManager$state$2");
-    c.callIncoming.stateObserverMethod =
-        f.method(
-            c.callIncoming.stateObserverClass,
-            sig("java.lang.Object", "java.lang.Object", "java.lang.Object"));
+    if (!manager.isEmpty()) {
+      c.callIncoming.stateObserverClass =
+          f.clsIn(
+              Finder.packageOf(manager),
+              ClassMatcher.create()
+                  .className(manager + "$", StringMatchType.StartsWith)
+                  .addInterface(c.kotlin.function2Class));
+      c.callIncoming.stateObserverMethod =
+          f.method(
+              c.callIncoming.stateObserverClass,
+              sig("java.lang.Object", "java.lang.Object", "java.lang.Object"));
+    }
 
     String connected = f.classUsing("Connected(callId=", ", service=", ", isVideo=");
     c.callIncoming.connectingStateClass =
         f.classUsing("Connecting(callId=", ", service=", ", isVideo=");
     c.callIncoming.connectedStateClass = connected;
-    c.callIncoming.idleStateClass =
-        f.clsIn(
-            Finder.packageOf(connected),
-            ClassMatcher.create().superClass(Finder.outer(connected)).usingEqStrings("Idle"));
+    c.callIncoming.idleStateClass = resolveIdleStateClass(f, manager, connected);
 
-    FieldData incomingKey =
-        f.fieldData(
-            "jp.naver.line.android.db.generalkv.dao.a",
-            FieldMatcher.create().name("NOTI_INCOMING_CALL_ENABLE"));
-    if (incomingKey == null) return;
+    String receiveCall = f.classUsing("common.receive-call");
+    resolveVoipSetting(f, c, receiveCall);
+  }
 
-    List<MethodData> getters = new ArrayList<>();
-    for (MethodData reader : incomingKey.getReaders()) {
-      if (reader.isMethod()
-          && reader.getParamCount() == 0
-          && "boolean".equals(reader.getReturnTypeName())) {
-        getters.add(reader);
+  private static String resolveIdleStateClass(Finder f, String manager, String connected) {
+    String stateBase = Finder.outer(connected);
+    MethodData init = f.initializer(manager);
+    if (stateBase.isEmpty() || init == null) return "";
+
+    String match = "";
+    for (String owner : Finder.fieldOwners(init)) {
+      if (owner.equals(manager) || owner.equals(connected)) continue;
+      if (!stateBase.equals(f.superOf(owner))) continue;
+      if (!match.isEmpty()) return "";
+      match = owner;
+    }
+    return match;
+  }
+
+  private static void resolveVoipSetting(Finder f, LineVersion.Config c, String receiveCall) {
+    ClassData root = f.classData(receiveCall);
+    if (root == null) return;
+
+    Map<String, MethodData> setters = new LinkedHashMap<>();
+    for (MethodData m : root.getMethods()) {
+      for (MethodData callee : m.getInvokes()) {
+        if (callee.isMethod()
+            && "boolean".equals(callee.getReturnTypeName())
+            && callee.getParamTypeNames().equals(Collections.singletonList("boolean"))) {
+          setters.putIfAbsent(callee.getClassName() + "#" + callee.getName(), callee);
+        }
       }
     }
-    if (getters.size() != 1) return;
+    if (setters.size() != 1) return;
 
-    MethodData getter = getters.get(0);
-    String impl = getter.getClassName();
-    c.callIncoming.methodIsAllowVoiceCall = getter.getName();
-    c.callIncoming.methodSetAllowVoiceCall = f.methodOf(impl, "boolean", "boolean");
-
-    ClassData implData = f.classData(impl);
-    if (implData == null) return;
-    List<String> ifaces = new ArrayList<>();
-    for (ClassData iface : implData.getInterfaces()) {
-      ifaces.add(iface.getName());
-    }
-    c.callIncoming.voipSettingInterfaceClass =
-        f.classAmong(
-            ifaces,
-            ClassMatcher.create()
-                .addField(
-                    FieldMatcher.create()
-                        .modifiers(Modifier.STATIC)
-                        .type(ClassMatcher.create().superClass(c.services.keyClass))));
+    MethodData setter = setters.values().iterator().next();
+    String iface = setter.getClassName();
+    c.callIncoming.voipSettingInterfaceClass = iface;
+    c.callIncoming.methodSetAllowVoiceCall = setter.getName();
     c.callIncoming.voipSettingKeyField =
-        f.field(
-            c.callIncoming.voipSettingInterfaceClass,
-            FieldMatcher.create().modifiers(Modifier.STATIC));
+        f.field(iface, FieldMatcher.create().modifiers(Modifier.STATIC));
+
+    String pkg = Finder.packageOf(receiveCall);
+    Set<String> visited = new HashSet<>();
+    Deque<String> queue = new ArrayDeque<>();
+    Deque<Integer> depths = new ArrayDeque<>();
+    visited.add(receiveCall);
+    queue.add(receiveCall);
+    depths.add(0);
+
+    Map<String, MethodData> getters = new LinkedHashMap<>();
+    while (!queue.isEmpty()) {
+      String clsName = queue.removeFirst();
+      int depth = depths.removeFirst();
+      ClassData clsData = f.classData(clsName);
+      if (clsData == null) continue;
+      for (MethodData m : clsData.getMethods()) {
+        for (MethodData callee : m.getInvokes()) {
+          if (callee.isMethod()
+              && iface.equals(callee.getClassName())
+              && callee.getParamCount() == 0
+              && "boolean".equals(callee.getReturnTypeName())) {
+            getters.putIfAbsent(callee.getClassName() + "#" + callee.getName(), callee);
+          } else if (depth < 3 && callee.isConstructor()) {
+            String inner = callee.getClassName();
+            if (Finder.packageOf(inner).equals(pkg) && visited.add(inner)) {
+              queue.addLast(inner);
+              depths.addLast(depth + 1);
+            }
+          }
+        }
+      }
+    }
+    if (getters.size() == 1) {
+      c.callIncoming.methodIsAllowVoiceCall = getters.values().iterator().next().getName();
+    }
   }
 
   private static void camera(Finder f, LineVersion.Config c) {
