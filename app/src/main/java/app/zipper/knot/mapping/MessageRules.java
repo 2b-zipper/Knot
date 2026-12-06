@@ -61,6 +61,8 @@ final class MessageRules {
 
   private static void scrollPreview(Finder f, LineVersion.Config c) {
     c.scrollPreview.planEnumClass = f.classUsing("LYP_MEMBER", "LYP_LITE", "LYP_NON_MEMBER");
+    String anchor = f.classUsing("processNotifyDataChangeEvent");
+    if (c.scrollPreview.planEnumClass.isEmpty()) return;
     MethodMatcher resolvePlan =
         MethodMatcher.create()
             .returnType("java.lang.Enum")
@@ -69,7 +71,7 @@ final class MessageRules {
                 FieldMatcher.create().declaredClass(c.scrollPreview.planEnumClass).name("LABS"));
     c.scrollPreview.availabilityClass =
         f.clsIn(
-            Finder.packageOf(f.classUsing("processNotifyDataChangeEvent")),
+            Finder.packageOf(anchor),
             ClassMatcher.create().addMethod(resolvePlan).addMethod(sig("boolean")));
     c.scrollPreview.methodResolvePlan = f.method(c.scrollPreview.availabilityClass, resolvePlan);
     c.scrollPreview.methodIsAvailable = f.methodOf(c.scrollPreview.availabilityClass, "boolean");

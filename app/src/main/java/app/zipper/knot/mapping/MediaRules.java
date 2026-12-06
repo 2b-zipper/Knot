@@ -80,7 +80,7 @@ final class MediaRules {
   }
 
   private static void callRecording(Finder f, LineVersion.Config c) {
-    if (f.id("raw", "recording_jp_start") == 0) return;
+    if (!f.hasResource("raw", "recording_jp_start")) return;
 
     c.callRecording.stateShareClass =
         f.classUsing(
@@ -113,10 +113,14 @@ final class MediaRules {
                         MethodMatcher.create().name("getName").returnType("java.lang.String")));
 
     String player =
-        f.classUsingId(
-            MethodMatcher.create().name("<init>").paramTypes("android.content.Context"),
-            "raw",
-            "recording_jp_start");
+        f.classUsing(
+            ClassMatcher.create()
+                .addField(FieldMatcher.create().type("android.media.AudioAttributes"))
+                .addMethod(
+                    MethodMatcher.create().name("<init>").paramTypes("android.content.Context")),
+            "TW",
+            "TH",
+            "JP");
     if (player.isEmpty()) return;
     c.callRecording.voiceGuideClass =
         f.clsIn(
@@ -240,21 +244,20 @@ final class MediaRules {
         ClassMatcher.create().addMethod(sig("java.lang.Object")).addMethod(sig("boolean"));
     c.camera.methodUseExternalCamera = f.getter(module, f.ctorField(module, 2, lazy));
 
-    c.camera.cameraLauncherClass =
-        f.classUsingIdIn("com.linecorp.line.media.picker", "string", "gallery_camera_error_access");
+    c.camera.launchSourceClass = f.classUsing("PROFILE_FOR_SETTING");
+    c.camera.cameraLauncherClass = Finder.outer(c.camera.launchSourceClass);
     MethodData launch =
         f.methodData(
             c.camera.cameraLauncherClass,
             MethodMatcher.create().addUsingField(FieldMatcher.create().name("URL_SCHEME")));
     c.camera.methodLaunchCamera = Finder.name(launch);
-    c.camera.launchSourceClass = f.classUsing("PROFILE_FOR_SETTING");
     // 26.19.0 inlines the 5-arg overload into the 3-arg (Activity, callback, source) wrapper
     List<String> launchParams = Finder.params(launch);
     c.camera.launchCallbackClass =
         launchParams.size() == 3 ? Finder.at(launchParams, 1) : Finder.at(launchParams, 3);
     c.camera.captureChoiceClass =
-        f.clsIn(
-            "com.linecorp.line.media.picker",
+        f.classAmong(
+            Finder.constructs(launch),
             ClassMatcher.create()
                 .addMethod(
                     MethodMatcher.create()
@@ -265,15 +268,11 @@ final class MediaRules {
                             c.camera.launchSourceClass)));
 
     c.camera.captureChooserClass =
-        Finder.declaring(
-            f.methodDataIn(
-                Finder.packageOf(f.classUsing("orientationBaseDirectionTransformer")),
-                MethodMatcher.create()
-                    .modifiers(Modifier.STATIC)
-                    .paramTypes("android.content.Context", null)
-                    .usingNumbers(
-                        f.id("string", "chathistory_attach_dialog_label_camera"),
-                        f.id("string", "chathistory_attach_dialog_label_movie_camera"))));
+        f.classAmong(
+            Finder.invokedClasses(launch),
+            ClassMatcher.create()
+                .addMethod(
+                    sig("void", "android.content.Context", null).modifiers(Modifier.STATIC)));
     c.camera.methodShowCaptureChooser =
         f.staticMethodOf(c.camera.captureChooserClass, "void", "android.content.Context", null);
   }
@@ -357,10 +356,8 @@ final class MediaRules {
   }
 
   private static void videoDuration(Finder f, LineVersion.Config c) {
-    // The chat's dependency module provides it
     c.media.videoDurationCheckClass =
-        f.returnTypeWhere(
-            f.classUsing("maybeRequestPayAndBankRegistrationCheck"),
+        f.classUsing(
             ClassMatcher.create()
                 .addMethod(
                     MethodMatcher.create().name("<init>").paramTypes("android.content.Context"))
@@ -369,7 +366,10 @@ final class MediaRules {
                         .addUsingField(
                             FieldMatcher.create().name("EXCEED_DURATION"), UsingType.Read)
                         .addUsingField(
-                            FieldMatcher.create().name("EXCEED_FILE_SIZE"), UsingType.Read)));
+                            FieldMatcher.create().name("EXCEED_FILE_SIZE"), UsingType.Read)),
+            "url",
+            "length",
+            "fileSize");
     String check = c.media.videoDurationCheckClass;
     c.media.videoDurationCheckMethod =
         f.method(check, MethodMatcher.create().usingEqStrings("fileSize"));

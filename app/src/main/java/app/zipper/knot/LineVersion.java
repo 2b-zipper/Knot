@@ -77,6 +77,7 @@ public class LineVersion {
     public KeywordAssist keywordAssist = new KeywordAssist();
     public PermanentHideChat permanentHideChat = new PermanentHideChat();
     public PremiumBlock premiumBlock = new PremiumBlock();
+    public OpenChat openChat = new OpenChat();
 
     public static class KeywordAssist {
       @Since("26.15.0")
@@ -523,6 +524,7 @@ public class LineVersion {
       public String resCommerce = "bnb_commerce";
       public String resCommerceTw = "bnb_commerce_tw";
       public String resWallet = "bnb_wallet";
+      public String resOpenChat = "bnb_square";
     }
 
     public static class Ads {
@@ -960,6 +962,17 @@ public class LineVersion {
       public String contactDataShouldHideField = "";
       public String notifiedUpdateProfileHandlerClass = "";
       public String methodNotifiedUpdateProfile = "";
+    }
+
+    public static class OpenChat {
+      public String pageId = "SQUARE_TAB";
+      public String joinedChatListModuleType = "SquareJoinedChatList";
+      public String chatListStateClass = "";
+      public String methodIsExpanded = "";
+      public String seeMoreButtonClass = "";
+      public String methodSeeMoreButton = "";
+      public String floatingSeeLessClass = "";
+      public String methodFloatingSeeLess = "";
     }
   }
 

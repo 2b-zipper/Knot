@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -39,6 +40,11 @@ public final class SettingsFilePickers {
   private static final String RINGTONE_NAME_KEY = "custom_ringtone_name";
   private static final String FONT_FILE = "knot_custom_font.ttf";
   private static final String RINGTONE_FILE = "knot_custom_ringtone";
+
+  private static String cachedFontPath;
+  private static long cachedFontModified;
+  private static long cachedFontLength;
+  private static Typeface cachedFontTypeface;
 
   private SettingsFilePickers() {}
 
@@ -180,6 +186,7 @@ public final class SettingsFilePickers {
       }
       if (!temp.renameTo(out)) throw new IOException("rename failed");
 
+      clearFontCache();
       storeFile(
           FONT_PATH_KEY, FONT_NAME_KEY, out.getAbsolutePath(), resolveFontName(ctx, out, fontUri));
       new Handler(Looper.getMainLooper()).post(KnotSettingsDialog::notifyConfigChanged);
@@ -216,6 +223,7 @@ public final class SettingsFilePickers {
   }
 
   public static void clearFont(Context ctx) {
+    clearFontCache();
     clearFile(ctx, FONT_FILE, FONT_PATH_KEY, FONT_NAME_KEY);
   }
 
@@ -245,6 +253,40 @@ public final class SettingsFilePickers {
 
     SettingsStore.save(FONT_NAME_KEY, name);
     return name;
+  }
+
+  public static synchronized Typeface currentFontTypeface(String path) {
+    if (path == null || path.isEmpty()) return null;
+    File file = new File(path);
+    if (!file.isFile()) return null;
+
+    long modified = file.lastModified();
+    long length = file.length();
+    if (path.equals(cachedFontPath)
+        && modified == cachedFontModified
+        && length == cachedFontLength
+        && cachedFontTypeface != null) {
+      return cachedFontTypeface;
+    }
+
+    try {
+      Typeface typeface = Typeface.createFromFile(file);
+      if (typeface == null) return null;
+      cachedFontPath = path;
+      cachedFontModified = modified;
+      cachedFontLength = length;
+      cachedFontTypeface = typeface;
+      return typeface;
+    } catch (Throwable ignored) {
+      return null;
+    }
+  }
+
+  private static synchronized void clearFontCache() {
+    cachedFontPath = null;
+    cachedFontModified = 0L;
+    cachedFontLength = 0L;
+    cachedFontTypeface = null;
   }
 
   private static String resolveFontName(Context ctx, File fontFile, Uri fontUri) {

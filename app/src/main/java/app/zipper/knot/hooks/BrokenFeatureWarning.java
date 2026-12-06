@@ -161,6 +161,8 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.removeTabMini, RemoveTabs.class);
     add(f, o.removeTabCommerce, RemoveTabs.class);
     add(f, o.removeTabWallet, RemoveTabs.class);
+    add(f, o.removeTabOpenChat, RemoveTabs.class);
+    add(f, o.removeOpenChatRecommendations, RemoveOpenChatContents.class);
     add(f, o.hideTabText, RemoveTabs.class);
     add(f, o.extendTabClickArea, RemoveTabs.class);
     add(f, o.homeTabType, HomeTabTypeHook.class);

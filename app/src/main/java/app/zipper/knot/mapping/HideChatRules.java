@@ -136,7 +136,13 @@ final class HideChatRules {
     c.permanentHideChat.methodChatTabItem =
         f.methodTaking(c.permanentHideChat.chatTabItemClass, c.permanentHideChat.chatTabRowClass);
     // The row layout composable's Compose group key; nothing else in it is named
-    MethodData rowLayout = f.methodDataIn(rows, MethodMatcher.create().usingNumbers(696642897));
+    MethodData rowLayout =
+        f.methodDataIn(
+            rows,
+            MethodMatcher.create()
+                .modifiers(Modifier.STATIC)
+                .returnType("void")
+                .usingNumbers(696642897));
     c.permanentHideChat.chatTabRowLayoutClass = Finder.declaring(rowLayout);
     c.permanentHideChat.methodChatTabRowLayout = Finder.name(rowLayout);
 
@@ -152,12 +158,13 @@ final class HideChatRules {
         f.fieldOf(
             c.permanentHideChat.chatTabBadgeEventClass, c.permanentHideChat.chatTabBadgeEventClass);
 
+    String modifier =
+        f.returnType(c.compose.onGloballyPositionedClass, c.compose.methodOnGloballyPositioned);
     // Modifier.alpha: graphicsLayer(alpha = ...) with default mask 520187, 1044475 from 26.17.0
     MethodData alpha =
         f.methodDataAnywhere(
-            MethodMatcher.create()
+            sig(modifier, modifier, "float")
                 .modifiers(Modifier.STATIC)
-                .paramTypes(null, "float")
                 .anyOf(
                     MethodMatcher.create().usingNumbers(520187),
                     MethodMatcher.create().usingNumbers(1044475)));
@@ -171,7 +178,7 @@ final class HideChatRules {
                 sig(
                         "void",
                         c.kotlin.function0Class,
-                        null,
+                        modifier,
                         c.kotlin.function2Class,
                         c.compose.composerClass,
                         "int")

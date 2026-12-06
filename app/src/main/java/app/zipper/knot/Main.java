@@ -191,10 +191,14 @@ public class Main extends XposedModule {
     if (options.removeHomeRecommendations.enabled || options.removeHomeServices.enabled) {
       applyHook(new RemoveHomeContents(), lpparam);
     }
+    if (options.removeOpenChatRecommendations.enabled) {
+      applyHook(new RemoveOpenChatContents(), lpparam);
+    }
     if (options.removeTabNews.enabled
         || options.removeTabMini.enabled
         || options.removeTabCommerce.enabled
         || options.removeTabWallet.enabled
+        || options.removeTabOpenChat.enabled
         || options.hideTabText.enabled
         || options.extendTabClickArea.enabled) {
       applyHook(new RemoveTabs(), lpparam);

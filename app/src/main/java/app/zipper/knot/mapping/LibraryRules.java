@@ -25,18 +25,16 @@ final class LibraryRules {
   private LibraryRules() {}
 
   private static void kotlin(Finder f, LineVersion.Config c) {
-    // Matched by shape: R8 renames invoke in some FunctionN (Function3's is k)
+    // UnsafeLazyImpl holds only the Function0 initializer and the cached value
+    String lazy =
+        f.classUsing(ClassMatcher.create().fieldCount(2), "Lazy value not initialized yet.");
     c.kotlin.function0Class =
-        f.cls(
+        f.fieldTypeWhere(
+            lazy,
             ClassMatcher.create()
                 .modifiers(Modifier.INTERFACE)
                 .methodCount(1)
-                .addMethod(sig("java.lang.Object"))
-                .addInterface(
-                    ClassMatcher.create()
-                        .modifiers(Modifier.INTERFACE)
-                        .methodCount(0)
-                        .interfaceCount(0)));
+                .addMethod(sig("java.lang.Object")));
     String functions = Finder.packageOf(c.kotlin.function0Class);
     String marker = f.interfaceOf(c.kotlin.function0Class);
     c.kotlin.function1Class =
@@ -57,9 +55,7 @@ final class LibraryRules {
                 .addInterface(marker));
 
     c.kotlin.unitClass =
-        f.clsIn(
-            Finder.packageOf(f.classUsing("Version components are out of range: ")),
-            ClassMatcher.create().usingEqStrings("kotlin.Unit").methodCount(3).fieldCount(1));
+        f.classUsing(ClassMatcher.create().methodCount(3).fieldCount(1), "kotlin.Unit");
     c.kotlin.fieldUnitInstance = f.fieldOf(c.kotlin.unitClass, c.kotlin.unitClass);
 
     // ContinuationImpl kept its property names
@@ -104,11 +100,7 @@ final class LibraryRules {
             layout,
             ClassMatcher.create()
                 .addField(FieldMatcher.create().type(c.kotlin.function1Class))
-                .addInterface(
-                    ClassMatcher.create()
-                        .modifiers(Modifier.INTERFACE)
-                        .methodCount(1)
-                        .addMethod(sig("void", coordinator))));
+                .addMethod(sig("void", coordinator)));
     String element =
         f.classAmong(
             f.classesIn(
@@ -126,6 +118,7 @@ final class LibraryRules {
             layout,
             MethodMatcher.create()
                 .modifiers(Modifier.STATIC)
+                .paramCount(2)
                 .addInvoke(MethodMatcher.create().declaredClass(element).name("<init>")));
     c.compose.onGloballyPositionedClass = Finder.declaring(positioned);
     c.compose.methodOnGloballyPositioned = Finder.name(positioned);

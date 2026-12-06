@@ -5,6 +5,11 @@ import static app.zipper.knot.ui.settings.SettingsViews.dp;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.style.MetricAffectingSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -277,9 +282,11 @@ public final class SettingsPage {
     try {
       switch (item.key) {
         case "custom_font_path":
+          String fontName = SettingsFilePickers.currentFontName();
           addFileRow(
               item,
-              SettingsFilePickers.currentFontName(),
+              fontName,
+              styledFontName(item.value, fontName),
               () -> SettingsFilePickers.openFontPicker(ctx),
               () -> SettingsFilePickers.clearFont(ctx));
           break;
@@ -318,10 +325,19 @@ public final class SettingsPage {
   }
 
   private void addFileRow(KnotConfig.Item item, String fileName, Runnable pick, Runnable clear) {
+    addFileRow(item, fileName, fileName, pick, clear);
+  }
+
+  private void addFileRow(
+      KnotConfig.Item item,
+      String fileName,
+      CharSequence displayValue,
+      Runnable pick,
+      Runnable clear) {
     boolean selected = new File(item.value).isFile();
     addPickerRow(
         item,
-        selected ? fileName : "",
+        selected ? displayValue : "",
         v -> {
           if (!selected) {
             pick.run();
@@ -329,6 +345,29 @@ public final class SettingsPage {
             openFileActions(fileName.isEmpty() ? item.label() : fileName, pick, clear);
           }
         });
+  }
+
+  private static CharSequence styledFontName(String path, String name) {
+    if (name == null || name.isEmpty()) return "";
+    Typeface typeface = SettingsFilePickers.currentFontTypeface(path);
+    if (typeface == null) return name;
+    SpannableString span = new SpannableString(name);
+    span.setSpan(
+        new MetricAffectingSpan() {
+          @Override
+          public void updateDrawState(TextPaint paint) {
+            paint.setTypeface(typeface);
+          }
+
+          @Override
+          public void updateMeasureState(TextPaint paint) {
+            paint.setTypeface(typeface);
+          }
+        },
+        0,
+        name.length(),
+        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return span;
   }
 
   private void openFileActions(String title, Runnable pick, Runnable clear) {
