@@ -173,6 +173,10 @@
     <string name="opt_remove_tab_commerce_desc">下部のショッピングタブを隠します。</string>
     <string name="opt_remove_tab_wallet_label">ウォレットタブを非表示</string>
     <string name="opt_remove_tab_wallet_desc">下部のウォレットタブを隠します。</string>
+    <string name="opt_remove_tab_open_chat_label">オープンチャットタブを非表示</string>
+    <string name="opt_remove_tab_open_chat_desc">下部のオープンチャットタブを隠します。</string>
+    <string name="opt_remove_open_chat_recommendations_label">オープンチャットタブのおすすめ等を非表示</string>
+    <string name="opt_remove_open_chat_recommendations_desc">オープンチャットタブ内のバナー・トレンド・カテゴリー・ライブトークなどチャット以外のコンテンツを非表示にし、参加中のオープンチャットのみを表示します。</string>
     <string name="opt_extend_tab_click_area_label">タブのタップ範囲を拡張</string>
     <string name="opt_extend_tab_click_area_desc">下部タブの反応範囲を広げ、押しやすくします。</string>
     <string name="opt_hide_tab_text_label">タブラベルを非表示</string>

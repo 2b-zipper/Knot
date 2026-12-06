@@ -38,6 +38,8 @@ public class RemoveTabs implements BaseHook {
               }
               if (SettingsStore.get(config.removeTabWallet.key, config.removeTabWallet.enabled))
                 deactivateTab(host, c.tabs.resWallet);
+              if (SettingsStore.get(config.removeTabOpenChat.key, config.removeTabOpenChat.enabled))
+                deactivateTab(host, c.tabs.resOpenChat);
               if (SettingsStore.get(
                   config.extendTabClickArea.key, config.extendTabClickArea.enabled))
                 expandInteractionArea(host);

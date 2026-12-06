@@ -173,6 +173,10 @@
     <string name="opt_remove_tab_commerce_desc">隱藏下方的購物分頁。</string>
     <string name="opt_remove_tab_wallet_label">隱藏錢包分頁</string>
     <string name="opt_remove_tab_wallet_desc">隱藏下方的錢包分頁。</string>
+    <string name="opt_remove_tab_open_chat_label">隱藏OpenChat分頁</string>
+    <string name="opt_remove_tab_open_chat_desc">隱藏下方的OpenChat分頁。</string>
+    <string name="opt_remove_open_chat_recommendations_label">隱藏OpenChat分頁的推薦內容</string>
+    <string name="opt_remove_open_chat_recommendations_desc">隱藏OpenChat分頁中的橫幅、熱門排行、分類與直播等非聊天內容，只保留已加入的社群。</string>
     <string name="opt_extend_tab_click_area_label">擴大分頁的點擊範圍</string>
     <string name="opt_extend_tab_click_area_desc">擴大下方分頁的感應範圍，讓分頁更容易點擊。</string>
     <string name="opt_hide_tab_text_label">隱藏分頁標籤</string>

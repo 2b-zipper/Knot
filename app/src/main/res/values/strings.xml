@@ -196,6 +196,10 @@
     <string name="opt_remove_tab_commerce_desc">Hides the Shopping tab in the bottom bar.</string>
     <string name="opt_remove_tab_wallet_label">Hide the Wallet tab</string>
     <string name="opt_remove_tab_wallet_desc">Hides the Wallet tab in the bottom bar.</string>
+    <string name="opt_remove_tab_open_chat_label">Hide the OpenChat tab</string>
+    <string name="opt_remove_tab_open_chat_desc">Hides the OpenChat tab in the bottom bar.</string>
+    <string name="opt_remove_open_chat_recommendations_label">Hide OpenChat tab recommendations</string>
+    <string name="opt_remove_open_chat_recommendations_desc">Hides banners, trending lists, categories, live talks, and other non-chat sections in the OpenChat tab, keeping only your joined OpenChats.</string>
     <string name="opt_extend_tab_click_area_label">Extend the tab tap area</string>
     <string name="opt_extend_tab_click_area_desc">Widens the touch target of the bottom tabs so they are easier to hit.</string>
     <string name="opt_hide_tab_text_label">Hide tab labels</string>
