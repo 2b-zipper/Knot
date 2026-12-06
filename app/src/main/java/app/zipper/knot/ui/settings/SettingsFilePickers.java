@@ -1,7 +1,6 @@
 package app.zipper.knot.ui.settings;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -19,7 +18,6 @@ import app.zipper.knot.R;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.hooks.BackupRestoreHook;
 import app.zipper.knot.utils.FontFileUtil;
-import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -324,17 +322,15 @@ public final class SettingsFilePickers {
   }
 
   private static void confirmRestore(Context ctx, File file) {
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(ModuleResources.get(R.string.restore_confirm_title))
-            .setMessage(ModuleResources.get(R.string.restore_confirm_msg))
-            .setPositiveButton(
-                ModuleResources.get(R.string.settings_yes),
-                (d, w) -> BackupRestoreHook.runRestore(ctx, file))
-            .setNegativeButton(
-                ModuleResources.get(R.string.settings_cancel), (d, w) -> file.delete())
-            .show(),
-        ctx);
+    SettingsDialogs.showConfirm(
+        ctx,
+        ModuleResources.get(R.string.restore_confirm_title),
+        ModuleResources.get(R.string.restore_confirm_msg),
+        ModuleResources.get(R.string.settings_yes),
+        ModuleResources.get(R.string.settings_cancel),
+        true,
+        () -> BackupRestoreHook.runRestore(ctx, file),
+        file::delete);
   }
 
   private static void copy(InputStream is, OutputStream os) throws Exception {

@@ -2,7 +2,6 @@ package app.zipper.knot.ui.settings;
 
 import static app.zipper.knot.ui.settings.SettingsViews.dp;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,7 +29,6 @@ import app.zipper.knot.mapping.Mappings;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,9 +41,6 @@ public final class SettingsPage {
     KnotConfig.Category.NOTIFICATION,
     KnotConfig.Category.SYSTEM
   };
-
-  private static volatile Object toggleType = null;
-  private static volatile Object statusEnum = null;
 
   private final Context ctx;
   private final KnotSettingsDialog dialog;
@@ -231,39 +226,35 @@ public final class SettingsPage {
   }
 
   private void confirmReset() {
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.settings_reset))
-            .setMessage(ModuleResources.get(R.string.settings_reset_confirm))
-            .setPositiveButton(
-                ModuleResources.get(R.string.settings_reset_ok),
-                (d, w) -> {
-                  SettingsStore.reset();
-                  SettingsStore.load(Main.options);
-                  ModuleResources.invalidate();
-                  dialog.onConfigChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
+    SettingsDialogs.showConfirm(
+        dialog.dialogContext(),
+        ModuleResources.get(R.string.settings_reset),
+        ModuleResources.get(R.string.settings_reset_confirm),
+        ModuleResources.get(R.string.settings_reset_ok),
+        ModuleResources.get(R.string.settings_cancel),
+        true,
+        () -> {
+          SettingsStore.reset();
+          SettingsStore.load(Main.options);
+          ModuleResources.invalidate();
+          dialog.onConfigChanged();
+        },
+        null);
   }
 
   private void confirmMappingReset() {
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.opt_reset_mappings_label))
-            .setMessage(ModuleResources.get(R.string.opt_reset_mappings_confirm))
-            .setPositiveButton(
-                ModuleResources.get(R.string.settings_reset_ok),
-                (d, w) -> {
-                  Mappings.reset(ctx);
-                  dialog.onMappingsReset();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
+    SettingsDialogs.showConfirm(
+        dialog.dialogContext(),
+        ModuleResources.get(R.string.opt_reset_mappings_label),
+        ModuleResources.get(R.string.opt_reset_mappings_confirm),
+        ModuleResources.get(R.string.settings_reset_ok),
+        ModuleResources.get(R.string.settings_cancel),
+        true,
+        () -> {
+          Mappings.reset(ctx);
+          dialog.onMappingsReset();
+        },
+        null);
   }
 
   private void addCategoryItems(KnotConfig.Category category) {
@@ -379,13 +370,12 @@ public final class SettingsPage {
     String[] actions = {
       ModuleResources.get(R.string.file_choose_other), ModuleResources.get(R.string.file_clear)
     };
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(title)
-            .setItems(actions, (d, which) -> (which == 0 ? pick : clear).run())
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        ctx);
+    SettingsDialogs.showActions(
+        dialog.dialogContext(),
+        title,
+        actions,
+        new boolean[] {false, true},
+        which -> (which == 0 ? pick : clear).run());
   }
 
   private void addPickerRow(
@@ -430,7 +420,8 @@ public final class SettingsPage {
     Reflect.callMethod(row, cfg.settings.methodSetTitleText, item.label());
     Reflect.callMethod(row, cfg.settings.methodSetDescription, item.description(), null, null);
 
-    cacheToggleConstants(cfg);
+    Object toggleType = SettingsViews.switchToggleType(ctx, cfg);
+    Object statusEnum = SettingsViews.switchSyncSuccess(ctx, cfg);
     if (toggleType != null) Reflect.callMethod(row, cfg.settings.methodSetItemType, toggleType);
     if (statusEnum != null) Reflect.callMethod(row, cfg.settings.methodSetSyncStatus, statusEnum);
 
@@ -445,24 +436,6 @@ public final class SettingsPage {
     row.setOnClickListener(v -> toggleItem(row, item, cfg));
     row.setTag(SettingsViews.searchTag(item.label(), item.description()));
     list.addView(row);
-  }
-
-  private void cacheToggleConstants(LineVersion.Config cfg) {
-    if (toggleType != null && statusEnum != null) return;
-    try {
-      View probe = LayoutInflater.from(ctx).inflate(cfg.res.layoutCheckbox, null, false);
-      for (Method m : probe.getClass().getMethods()) {
-        if (m.getParameterCount() != 1) continue;
-        Class<?> p = m.getParameterTypes()[0];
-        if (!p.isEnum()) continue;
-        if ("setItemType".equals(m.getName())) {
-          for (Object c : p.getEnumConstants()) if ("TOGGLE".equals(c.toString())) toggleType = c;
-        } else if ("setSyncStatus".equals(m.getName())) {
-          for (Object c : p.getEnumConstants()) if ("SUCCESS".equals(c.toString())) statusEnum = c;
-        }
-      }
-    } catch (Throwable ignored) {
-    }
   }
 
   private void applyDisabledState(View row, KnotConfig.Item item, LineVersion.Config cfg) {
@@ -527,21 +500,15 @@ public final class SettingsPage {
       labels.add(ModuleResources.displayName(tag));
     }
 
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.opt_language_label))
-            .setSingleChoiceItems(
-                labels.toArray(new String[0]),
-                Math.max(values.indexOf(ModuleResources.language()), 0),
-                (d, which) -> {
-                  ModuleResources.setLanguage(values.get(which));
-                  d.dismiss();
-                  dialog.onLanguageChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
+    SettingsDialogs.showSingleChoice(
+        dialog.dialogContext(),
+        ModuleResources.get(R.string.opt_language_label),
+        labels.toArray(new String[0]),
+        Math.max(values.indexOf(ModuleResources.language()), 0),
+        which -> {
+          ModuleResources.setLanguage(values.get(which));
+          dialog.onLanguageChanged();
+        });
   }
 
   private static String fcmFixMode() {
@@ -638,52 +605,40 @@ public final class SettingsPage {
   private void openGroupPicker(KnotConfig.Group group) {
     KnotConfig.Item[] items = group.items;
     String[] labels = new String[items.length];
-    boolean[] checked = new boolean[items.length];
     boolean[] initial = new boolean[items.length];
     for (int i = 0; i < items.length; i++) {
       labels[i] = items[i].label();
-      checked[i] = SettingsStore.get(items[i].key, items[i].enabled);
-      initial[i] = checked[i];
+      initial[i] = SettingsStore.get(items[i].key, items[i].enabled);
     }
 
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(group.label())
-            .setMultiChoiceItems(
-                labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
-            .setPositiveButton(
-                ModuleResources.get(R.string.common_ok),
-                (d, w) -> {
-                  boolean changed = false;
-                  for (int i = 0; i < items.length; i++) {
-                    if (checked[i] == initial[i]) continue;
-                    saveItem(items[i].key, checked[i]);
-                    changed = true;
-                  }
-                  if (changed) dialog.onConfigChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        ctx);
+    SettingsDialogs.showMultiChoice(
+        dialog.dialogContext(),
+        group.label(),
+        labels,
+        initial,
+        selected -> {
+          boolean changed = false;
+          for (int i = 0; i < items.length; i++) {
+            if (selected[i] == initial[i]) continue;
+            saveItem(items[i].key, selected[i]);
+            changed = true;
+          }
+          if (changed) dialog.onConfigChanged();
+        });
   }
 
   private void showChoicePicker(
       KnotConfig.Item item, List<String> values, String[] labels, String current) {
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(item.label())
-            .setSingleChoiceItems(
-                labels,
-                Math.max(values.indexOf(current), 0),
-                (d, which) -> {
-                  String selected = values.get(which);
-                  d.dismiss();
-                  if (selected.equals(current)) return;
-                  saveItem(item.key, selected);
-                  dialog.onConfigChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        ctx);
+    SettingsDialogs.showSingleChoice(
+        dialog.dialogContext(),
+        item.label(),
+        labels,
+        Math.max(values.indexOf(current), 0),
+        which -> {
+          String selected = values.get(which);
+          if (selected.equals(current)) return;
+          saveItem(item.key, selected);
+          dialog.onConfigChanged();
+        });
   }
 }

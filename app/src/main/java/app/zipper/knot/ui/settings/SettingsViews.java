@@ -23,6 +23,7 @@ import android.widget.TextView;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
+import java.lang.reflect.Method;
 
 public final class SettingsViews {
 
@@ -32,6 +33,9 @@ public final class SettingsViews {
   private static final long REPEAT_TAP_MS = 500;
 
   private static long lastTapAt;
+  private static volatile Object switchToggleType;
+  private static volatile Object switchRadioType;
+  private static volatile Object switchSyncSuccess;
 
   private SettingsViews() {}
 
@@ -147,6 +151,46 @@ public final class SettingsViews {
     String text = String.valueOf(title);
     if (description != null && description.length() > 0) text += " " + description;
     return text.toLowerCase();
+  }
+
+  static Object switchToggleType(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchToggleType;
+  }
+
+  static Object switchRadioType(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchRadioType;
+  }
+
+  static Object switchSyncSuccess(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchSyncSuccess;
+  }
+
+  private static void ensureSwitchConstants(Context ctx, LineVersion.Config cfg) {
+    if (switchToggleType != null && switchRadioType != null && switchSyncSuccess != null) return;
+    if (cfg == null || cfg.res.layoutCheckbox == 0) return;
+    try {
+      View probe = LayoutInflater.from(ctx).inflate(cfg.res.layoutCheckbox, null, false);
+      for (Method m : probe.getClass().getMethods()) {
+        if (m.getParameterCount() != 1) continue;
+        Class<?> p = m.getParameterTypes()[0];
+        if (!p.isEnum()) continue;
+        if (cfg.settings.methodSetItemType.equals(m.getName())) {
+          for (Object c : p.getEnumConstants()) {
+            String name = c.toString();
+            if ("TOGGLE".equals(name)) switchToggleType = c;
+            else if ("RADIO".equals(name)) switchRadioType = c;
+          }
+        } else if (cfg.settings.methodSetSyncStatus.equals(m.getName())) {
+          for (Object c : p.getEnumConstants()) {
+            if ("SUCCESS".equals(c.toString())) switchSyncSuccess = c;
+          }
+        }
+      }
+    } catch (Throwable ignored) {
+    }
   }
 
   public static final class Row {

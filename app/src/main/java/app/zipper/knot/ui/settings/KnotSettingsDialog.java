@@ -1,10 +1,8 @@
 package app.zipper.knot.ui.settings;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -138,7 +136,7 @@ public final class KnotSettingsDialog {
     showRestartDialog(
         R.string.restart_message,
         R.string.restart_later,
-        (d, w) -> {
+        () -> {
           mappingsReset = false;
           baselineSnapshot = captureRestartSnapshot();
           close();
@@ -154,17 +152,16 @@ public final class KnotSettingsDialog {
     promptRestart();
   }
 
-  private void showRestartDialog(
-      int messageRes, int negativeRes, DialogInterface.OnClickListener onNegative) {
-    Context ctx = dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(ModuleResources.get(R.string.restart_title))
-            .setMessage(ModuleResources.get(messageRes))
-            .setPositiveButton(ModuleResources.get(R.string.restart_ok), (d, w) -> restartLine())
-            .setNegativeButton(ModuleResources.get(negativeRes), onNegative)
-            .show(),
-        ctx);
+  private void showRestartDialog(int messageRes, int negativeRes, Runnable onNegative) {
+    SettingsDialogs.showConfirm(
+        dialogContext(),
+        ModuleResources.get(R.string.restart_title),
+        ModuleResources.get(messageRes),
+        ModuleResources.get(R.string.restart_ok),
+        ModuleResources.get(negativeRes),
+        false,
+        this::restartLine,
+        onNegative);
   }
 
   private void restartLine() {

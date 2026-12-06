@@ -19,7 +19,6 @@ import android.view.WindowMetrics;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import app.zipper.knot.Knot;
 import app.zipper.knot.LineVersion;
@@ -43,10 +42,7 @@ import org.json.JSONObject;
 
 public final class MessageReadSheet {
 
-  private static final String LINE_PKG = "jp.naver.line.android";
-  private static final String BOTTOM_SHEET_BEHAVIOR_CLASS =
-      "com.google.android.material.bottomsheet.BottomSheetBehavior";
-  private static final String NESTED_SCROLL_VIEW_CLASS = "androidx.core.widget.NestedScrollView";
+  private static final String LINE_PKG = LineBottomSheets.LINE_PKG;
   private static final String STORED_TIME_FMT = "yyyy-MM-dd HH:mm:ss";
   private static final int TIME_VIEW_ID = 0x64010020;
 
@@ -176,9 +172,10 @@ public final class MessageReadSheet {
     this.context = context;
     this.inflater = LayoutInflater.from(context);
     LineVersion.Config cfg = LineVersion.get();
-    Dialog sheetDialog = createMaterialBottomSheet(cfg);
+    Dialog sheetDialog = LineBottomSheets.createMaterialDialog(context);
     this.materialSheet = sheetDialog != null;
-    this.dialog = sheetDialog != null ? sheetDialog : createFallbackDialog();
+    this.dialog =
+        sheetDialog != null ? sheetDialog : LineBottomSheets.createFallbackDialog(context);
     this.bgColor = LineTheme.backgroundColor(context);
     this.primaryColor = LineTheme.primaryTextColor(context);
     this.secondaryColor = LineTheme.secondaryTextColor(context);
@@ -201,27 +198,6 @@ public final class MessageReadSheet {
         sheet, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight));
     configureBottomSheet(sheet, readers.size());
     dialog.show();
-  }
-
-  private Dialog createMaterialBottomSheet(LineVersion.Config cfg) {
-    if (cfg == null || cfg.readReceipt.bottomSheetDialogClass.isEmpty()) return null;
-    try {
-      int themeId = resId("chat_ui_message_reaction_sheet", "style");
-      if (themeId == 0) themeId = resId("BottomSheetDialog", "style");
-      Class<?> cls =
-          Reflect.findClass(cfg.readReceipt.bottomSheetDialogClass, context.getClassLoader());
-      return (Dialog)
-          Reflect.findConstructorExact(cls, Context.class, int.class).newInstance(context, themeId);
-    } catch (Throwable t) {
-      Knot.log("Knot: BottomSheetDialog creation fell back to Dialog: " + t);
-      return null;
-    }
-  }
-
-  private Dialog createFallbackDialog() {
-    Dialog fallback = new Dialog(context);
-    fallback.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    return fallback;
   }
 
   private View buildSheetView(List<ReaderRow> readers) {
@@ -270,7 +246,7 @@ public final class MessageReadSheet {
   // NestedScrollView implements AndroidX NestedScrollingChild3, unlike framework ListView,
   // so Material BottomSheetBehavior coordinates expand/collapse and vertical scrolling natively.
   private ViewGroup buildReaderList(List<ReaderRow> readers) {
-    ViewGroup scrollView = createScrollContainer();
+    ViewGroup scrollView = LineBottomSheets.createScrollContainer(context);
     LinearLayout list = new LinearLayout(context);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setPadding(0, 0, 0, dp(16));
@@ -283,15 +259,6 @@ public final class MessageReadSheet {
         new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     return scrollView;
-  }
-
-  private ViewGroup createScrollContainer() {
-    try {
-      Class<?> cls = Reflect.findClass(NESTED_SCROLL_VIEW_CLASS, context.getClassLoader());
-      return (ViewGroup) Reflect.findConstructorExact(cls, Context.class).newInstance(context);
-    } catch (Throwable ignored) {
-      return new ScrollView(context);
-    }
   }
 
   private View createReaderRow(ViewGroup parent, ReaderRow reader) {
@@ -389,10 +356,7 @@ public final class MessageReadSheet {
             View bottomSheet = dialog.findViewById(sheetId);
             if (bottomSheet == null) return;
             bottomSheet.setBackgroundColor(Color.TRANSPARENT);
-            Class<?> behaviorCls =
-                Reflect.findClass(BOTTOM_SHEET_BEHAVIOR_CLASS, context.getClassLoader());
-            Object behavior =
-                Reflect.findMethodExact(behaviorCls, "from", View.class).invoke(null, bottomSheet);
+            Object behavior = LineBottomSheets.behaviorOf(bottomSheet);
             Runnable syncBounds = () -> syncSheetBounds(sheet, bottomSheet, behavior, readerCount);
 
             sheet.setOnApplyWindowInsetsListener(
