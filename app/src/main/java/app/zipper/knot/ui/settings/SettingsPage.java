@@ -30,7 +30,9 @@ import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class SettingsPage {
 
@@ -499,6 +501,18 @@ public final class SettingsPage {
     return true;
   }
 
+  private static boolean saveItems(Map<String, Object> updates) {
+    if (!SettingsStore.saveAll(updates)) return false;
+    for (Map.Entry<String, Object> entry : updates.entrySet()) {
+      KnotConfig.Item registered = Main.options.find(entry.getKey());
+      if (registered == null) continue;
+      Object val = entry.getValue();
+      if (val instanceof Boolean) registered.enabled = (Boolean) val;
+      else if (val instanceof String) registered.value = (String) val;
+    }
+    return true;
+  }
+
   private void forceFcmRegistration() {
     toast(
         FcmFixHook.requestFcmTokenRefresh(ctx.getClassLoader())
@@ -652,18 +666,16 @@ public final class SettingsPage {
         labels,
         initial,
         selected -> {
-          boolean changed = false;
-          boolean failed = false;
+          Map<String, Object> updates = new LinkedHashMap<>();
           for (int i = 0; i < items.length; i++) {
-            if (selected[i] == initial[i]) continue;
-            if (!saveItem(items[i].key, selected[i])) {
-              failed = true;
-              break;
-            }
-            changed = true;
+            if (selected[i] != initial[i]) updates.put(items[i].key, selected[i]);
           }
-          if (failed) toast(ModuleResources.get(R.string.settings_save_failed));
-          if (changed) dialog.onConfigChanged();
+          if (updates.isEmpty()) return;
+          if (!saveItems(updates)) {
+            toast(ModuleResources.get(R.string.settings_save_failed));
+            return;
+          }
+          dialog.onConfigChanged();
         });
   }
 

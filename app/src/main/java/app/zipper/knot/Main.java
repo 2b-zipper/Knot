@@ -10,6 +10,7 @@ import android.os.Looper;
 import androidx.annotation.NonNull;
 import app.zipper.knot.hooks.*;
 import app.zipper.knot.ui.DebugMenu;
+import app.zipper.knot.ui.settings.KnotSettingsDialog;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import io.github.libxposed.api.XposedModule;
@@ -128,6 +129,11 @@ public class Main extends XposedModule {
 
   private void initializeModule(Context context, LoadParam lpparam) {
     SettingsStore.setContext(context);
+    SettingsStore.setWriteFailureListener(
+        () -> {
+          SettingsStore.load(options);
+          KnotSettingsDialog.notifySaveFailed();
+        });
     SettingsStore.load(options);
     SettingsStore.setLoaded(true);
     // Re-read the language now that the store can serve it

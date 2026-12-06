@@ -24,6 +24,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class SettingsFilePickers {
 
@@ -211,7 +213,9 @@ public final class SettingsFilePickers {
       Knot.log("Knot: Failed to import ringtone file: rename failed");
       return false;
     }
-    storeFile(RINGTONE_PATH_KEY, RINGTONE_NAME_KEY, out.getAbsolutePath(), name);
+    if (!storeFile(RINGTONE_PATH_KEY, RINGTONE_NAME_KEY, out.getAbsolutePath(), name)) {
+      return false;
+    }
     new Handler(Looper.getMainLooper()).post(KnotSettingsDialog::notifyConfigChanged);
     return true;
   }
@@ -236,9 +240,14 @@ public final class SettingsFilePickers {
     KnotSettingsDialog.notifyConfigChanged();
   }
 
-  private static void storeFile(String pathKey, String nameKey, String path, String name) {
-    SettingsPage.saveItem(pathKey, path);
-    SettingsStore.save(nameKey, name);
+  private static boolean storeFile(String pathKey, String nameKey, String path, String name) {
+    Map<String, Object> updates = new LinkedHashMap<>();
+    updates.put(pathKey, path);
+    updates.put(nameKey, name);
+    if (!SettingsStore.saveAll(updates)) return false;
+    KnotConfig.Item registered = Main.options.find(pathKey);
+    if (registered != null) registered.value = path;
+    return true;
   }
 
   public static String currentFontName() {

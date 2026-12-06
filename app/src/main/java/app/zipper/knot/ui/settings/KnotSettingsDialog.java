@@ -3,6 +3,8 @@ package app.zipper.knot.ui.settings;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +12,7 @@ import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
@@ -86,6 +89,28 @@ public final class KnotSettingsDialog {
   static void notifyConfigChanged() {
     KnotSettingsDialog current = active;
     if (current != null) current.onConfigChanged();
+  }
+
+  public static void notifySaveFailed() {
+    KnotSettingsDialog current = active;
+    if (current != null) {
+      current.host.runOnUiThread(
+          () -> {
+            showSaveFailedToast(current.host);
+            current.onConfigChanged();
+          });
+      return;
+    }
+    Context ctx = SettingsStore.getContext();
+    if (ctx != null) new Handler(Looper.getMainLooper()).post(() -> showSaveFailedToast(ctx));
+  }
+
+  private static void showSaveFailedToast(Context ctx) {
+    Toast.makeText(
+            ctx.getApplicationContext(),
+            ModuleResources.get(R.string.settings_save_failed),
+            Toast.LENGTH_SHORT)
+        .show();
   }
 
   private KnotSettingsDialog(Activity host) {
