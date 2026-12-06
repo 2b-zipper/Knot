@@ -13,6 +13,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -26,6 +27,8 @@ final class SettingsSearchBar {
 
   private final RelativeLayout container;
   private final EditText input;
+  private final ImageView clearButton;
+  private boolean suppressQueryCallback;
 
   SettingsSearchBar(Context ctx, Consumer<String> onQueryChanged) {
     container = new RelativeLayout(ctx);
@@ -37,9 +40,18 @@ final class SettingsSearchBar {
     input = buildInput(ctx);
     container.addView(input);
 
-    ImageView clearButton = buildClearButton(ctx);
+    clearButton = buildClearButton(ctx);
     container.addView(clearButton);
     clearButton.setOnClickListener(v -> input.setText(""));
+
+    input.setOnEditorActionListener(
+        (v, actionId, event) -> {
+          if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+            hideKeyboard();
+            return true;
+          }
+          return false;
+        });
 
     input.addTextChangedListener(
         new TextWatcher() {
@@ -50,6 +62,7 @@ final class SettingsSearchBar {
           public void onTextChanged(CharSequence s, int start, int before, int count) {
             String query = s.toString().toLowerCase();
             clearButton.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+            if (suppressQueryCallback) return;
             onQueryChanged.accept(query);
           }
 
@@ -68,6 +81,24 @@ final class SettingsSearchBar {
 
   void refreshHint() {
     input.setHint(ModuleResources.get(R.string.settings_search_hint));
+  }
+
+  void clearQuietly() {
+    hideKeyboard();
+    if (input.getText().length() == 0) return;
+    suppressQueryCallback = true;
+    try {
+      input.setText("");
+    } finally {
+      suppressQueryCallback = false;
+    }
+  }
+
+  void hideKeyboard() {
+    input.clearFocus();
+    InputMethodManager imm =
+        (InputMethodManager) input.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+    if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
   }
 
   private static EditText buildInput(Context ctx) {

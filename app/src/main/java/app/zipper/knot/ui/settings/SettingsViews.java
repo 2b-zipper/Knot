@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewPropertyAnimator;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -123,13 +122,12 @@ public final class SettingsViews {
   }
 
   public static void slide(View v, float toX, long durationMs, Runnable endAction) {
-    ViewPropertyAnimator anim =
-        v.animate()
-            .translationX(toX)
-            .setDuration(durationMs)
-            .setInterpolator(new DecelerateInterpolator());
-    if (endAction != null) anim.withEndAction(endAction);
-    anim.start();
+    v.animate()
+        .translationX(toX)
+        .setDuration(durationMs)
+        .setInterpolator(new DecelerateInterpolator())
+        .withEndAction(endAction)
+        .start();
   }
 
   public static void sectionHeader(Context ctx, LinearLayout parent, String text) {
