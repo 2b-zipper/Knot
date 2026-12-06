@@ -162,14 +162,15 @@ public final class ModuleResources {
     }
   }
 
-  public static void setLanguage(String tag) {
+  public static boolean setLanguage(String tag) {
     String value = tag != null ? tag : LANGUAGE_SYSTEM;
-    SettingsStore.save(LANGUAGE_KEY, value);
+    if (!SettingsStore.save(LANGUAGE_KEY, value)) return false;
     synchronized (ModuleResources.class) {
       language = value;
       cached = null;
       cachedKey = null;
     }
+    return true;
   }
 
   public static void invalidate() {

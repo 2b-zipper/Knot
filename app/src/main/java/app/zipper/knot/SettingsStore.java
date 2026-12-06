@@ -161,12 +161,12 @@ public class SettingsStore {
     }
   }
 
-  public static void save(String key, boolean value) {
-    putSetting(key, value);
+  public static boolean save(String key, boolean value) {
+    return putSetting(key, value);
   }
 
-  public static void save(String key, String value) {
-    putSetting(key, value);
+  public static boolean save(String key, String value) {
+    return putSetting(key, value);
   }
 
   public static boolean get(String key, boolean defaultValue) {
@@ -292,17 +292,20 @@ public class SettingsStore {
     }
   }
 
-  private static void putSetting(String key, Object value) {
+  private static boolean putSetting(String key, Object value) {
+    if (!isConfigured()) return false;
     try {
       synchronized (SettingsStore.class) {
-        JSONObject json = getSettingsJson();
-        json.put(key, value);
-        writeJson(SETTINGS_FILE, json);
-        cachedSettingsJson = json;
-        writeMirror(json);
+        JSONObject updated = new JSONObject(getSettingsJson().toString());
+        updated.put(key, value);
+        writeJson(SETTINGS_FILE, updated);
+        cachedSettingsJson = updated;
+        writeMirror(updated);
+        return true;
       }
     } catch (Throwable e) {
       Knot.log("Knot: SettingsStore.save failed", e);
+      return false;
     }
   }
 

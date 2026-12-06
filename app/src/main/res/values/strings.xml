@@ -19,6 +19,7 @@
     <string name="settings_cancel">Cancel</string>
     <string name="common_close">Close</string>
     <string name="common_ok">OK</string>
+    <string name="settings_save_failed">Could not save setting.</string>
     <string name="settings_path_picker_hint">Select a storage location</string>
     <string name="settings_search_hint">Search settings…</string>
 

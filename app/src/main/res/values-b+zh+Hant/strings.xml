@@ -16,6 +16,7 @@
     <string name="settings_cancel">取消</string>
     <string name="common_close">關閉</string>
     <string name="common_ok">確定</string>
+    <string name="settings_save_failed">無法儲存設定。</string>
     <string name="settings_path_picker_hint">請選擇儲存位置</string>
     <string name="settings_search_hint">搜尋設定…</string>
     <!-- Categories -->
