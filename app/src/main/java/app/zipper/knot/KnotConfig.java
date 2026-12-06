@@ -69,11 +69,38 @@ public class KnotConfig {
     }
 
     public String description() {
-      return ModuleResources.get(descriptionRes);
+      return descriptionRes == 0 ? "" : ModuleResources.get(descriptionRes);
     }
 
     public String section() {
       return sectionRes == 0 ? "" : ModuleResources.get(sectionRes);
+    }
+  }
+
+  public static final class Group {
+    public final int labelRes;
+    public final int descriptionRes;
+    public final Item[] items;
+
+    Group(int labelRes, int descriptionRes, Item... items) {
+      this.labelRes = labelRes;
+      this.descriptionRes = descriptionRes;
+      this.items = items;
+    }
+
+    public String label() {
+      return ModuleResources.get(labelRes);
+    }
+
+    public String description() {
+      return ModuleResources.get(descriptionRes);
+    }
+
+    public boolean contains(Item item) {
+      for (Item i : items) {
+        if (i == item) return true;
+      }
+      return false;
     }
   }
 
@@ -124,18 +151,18 @@ public class KnotConfig {
   public final Item removeHomeRecommendations    = item("remove_home_recommendations",      R.string.opt_remove_home_recommendations_label,      R.string.opt_remove_home_recommendations_desc,      false, Category.DISPLAY,      R.string.sec_ads_home);
   public final Item removeHomeServices           = item("remove_home_services",             R.string.opt_remove_home_services_label,             R.string.opt_remove_home_services_desc,             false, Category.DISPLAY,      R.string.sec_ads_home);
   public final Item homeTabType                  = item("home_tab_type",                    R.string.opt_home_tab_type_label,                    R.string.opt_home_tab_type_desc,                    false, Category.DISPLAY,      R.string.sec_ads_home);
-  public final Item removeTabNews                = item("remove_tab_news",                  R.string.opt_remove_tab_news_label,                  R.string.opt_remove_tab_news_desc,                  false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeTabMini                = item("remove_tab_mini",                  R.string.opt_remove_tab_mini_label,                  R.string.opt_remove_tab_mini_desc,                  false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeTabCommerce            = item("remove_tab_commerce",              R.string.opt_remove_tab_commerce_label,              R.string.opt_remove_tab_commerce_desc,              false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeTabWallet              = item("remove_tab_wallet",                R.string.opt_remove_tab_wallet_label,                R.string.opt_remove_tab_wallet_desc,                false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeTabOpenChat            = item("remove_tab_open_chat",             R.string.opt_remove_tab_open_chat_label,             R.string.opt_remove_tab_open_chat_desc,             false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeOpenChatRecommendations = item("remove_open_chat_recommendations", R.string.opt_remove_open_chat_recommendations_label, R.string.opt_remove_open_chat_recommendations_desc, false, Category.DISPLAY,      R.string.sec_tabs, "remove_tab_open_chat");
-  public final Item hideTabText                  = item("hide_tab_text",                    R.string.opt_hide_tab_text_label,                    R.string.opt_hide_tab_text_desc,                    false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item extendTabClickArea           = item("extend_tab_click_area",            R.string.opt_extend_tab_click_area_label,            R.string.opt_extend_tab_click_area_desc,            false, Category.DISPLAY,      R.string.sec_tabs);
-  public final Item removeAiFriendsButton        = item("remove_ai_friends_button",         R.string.opt_remove_ai_friends_button_label,         R.string.opt_remove_ai_friends_button_desc,         false, Category.DISPLAY,      R.string.sec_header_btn);
-  public final Item removeOpenChatButton         = item("remove_open_chat_button",          R.string.opt_remove_open_chat_button_label,          R.string.opt_remove_open_chat_button_desc,          false, Category.DISPLAY,      R.string.sec_header_btn);
-  public final Item removeCalendarButton         = item("remove_calendar_button",           R.string.opt_remove_calendar_button_label,           R.string.opt_remove_calendar_button_desc,           false, Category.DISPLAY,      R.string.sec_header_btn);
-  public final Item removeAlbumButton            = item("remove_album_button",              R.string.opt_remove_album_button_label,              R.string.opt_remove_album_button_desc,              false, Category.DISPLAY,      R.string.sec_header_btn);
+  public final Item removeTabNews                = item("remove_tab_news",                  R.string.tab_news,                                     0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeTabMini                = item("remove_tab_mini",                  R.string.tab_mini,                                     0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeTabCommerce            = item("remove_tab_commerce",              R.string.tab_commerce,                                 0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeTabWallet              = item("remove_tab_wallet",                R.string.tab_wallet,                                   0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeTabOpenChat            = item("remove_tab_open_chat",             R.string.tab_open_chat,                                0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeOpenChatRecommendations = item("remove_open_chat_recommendations", R.string.opt_remove_open_chat_recommendations_label, R.string.opt_remove_open_chat_recommendations_desc, false, Category.DISPLAY,      R.string.sec_tabs_header, "remove_tab_open_chat");
+  public final Item hideTabText                  = item("hide_tab_text",                    R.string.opt_hide_tab_text_label,                    R.string.opt_hide_tab_text_desc,                    false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item extendTabClickArea           = item("extend_tab_click_area",            R.string.opt_extend_tab_click_area_label,            R.string.opt_extend_tab_click_area_desc,            false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeAiFriendsButton        = item("remove_ai_friends_button",         R.string.header_btn_ai_friends,                        0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeOpenChatButton         = item("remove_open_chat_button",          R.string.header_btn_open_chat,                         0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeCalendarButton         = item("remove_calendar_button",           R.string.header_btn_calendar,                          0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
+  public final Item removeAlbumButton            = item("remove_album_button",              R.string.header_btn_album,                             0,                                                   false, Category.DISPLAY,      R.string.sec_tabs_header);
   public final Item removeSearchBarAgentIButton  = item("remove_search_bar_agent_i_button", R.string.opt_remove_search_bar_agent_i_button_label, R.string.opt_remove_search_bar_agent_i_button_desc, false, Category.DISPLAY,      R.string.sec_ai);
   public final Item hideAiIconPermanently        = item("hide_ai_icon_permanently",         R.string.opt_hide_ai_icon_permanently_label,         R.string.opt_hide_ai_icon_permanently_desc,         false, Category.DISPLAY,      R.string.sec_ai);
   public final Item useCustomFont                = item("use_custom_font",                  R.string.opt_use_custom_font_label,                  R.string.opt_use_custom_font_desc,                  false, Category.DISPLAY,      R.string.sec_font);
@@ -164,6 +191,32 @@ public class KnotConfig {
   // @formatter:on
 
   public final Item[] items = _reg.toArray(new Item[0]);
+
+  public final Group hiddenTabs =
+      new Group(
+          R.string.opt_hide_tabs_label,
+          R.string.opt_hide_tabs_desc,
+          removeTabNews,
+          removeTabMini,
+          removeTabCommerce,
+          removeTabWallet,
+          removeTabOpenChat);
+  public final Group hiddenHeaderButtons =
+      new Group(
+          R.string.opt_hide_header_buttons_label,
+          R.string.opt_hide_header_buttons_desc,
+          removeAiFriendsButton,
+          removeOpenChatButton,
+          removeCalendarButton,
+          removeAlbumButton);
+  public final Group[] groups = {hiddenTabs, hiddenHeaderButtons};
+
+  public Group groupOf(Item item) {
+    for (Group g : groups) {
+      if (g.contains(item)) return g;
+    }
+    return null;
+  }
 
   public Item find(String key) {
     for (Item i : items) {

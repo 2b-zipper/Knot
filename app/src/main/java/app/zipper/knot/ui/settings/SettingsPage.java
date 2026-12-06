@@ -280,6 +280,11 @@ public final class SettingsPage {
 
   private void addItemRow(KnotConfig.Item item) {
     try {
+      KnotConfig.Group group = Main.options.groupOf(item);
+      if (group != null) {
+        if (item == group.items[0]) addGroupRow(group);
+        return;
+      }
       switch (item.key) {
         case "custom_font_path":
           String fontName = SettingsFilePickers.currentFontName();
@@ -596,6 +601,70 @@ public final class SettingsPage {
     labels[0] = ModuleResources.get(R.string.home_type_default);
 
     showChoicePicker(item, values, labels, SettingsStore.getString(item.key, ""));
+  }
+
+  private void addGroupRow(KnotConfig.Group group) {
+    String title = group.label();
+    String desc = group.description();
+    row()
+        .title(title)
+        .description(desc)
+        .value(groupSummary(group))
+        .divider()
+        .searchTag(groupSearchTag(group, title, desc))
+        .onClick(v -> openGroupPicker(group))
+        .add();
+  }
+
+  private static String groupSummary(KnotConfig.Group group) {
+    StringBuilder sb = new StringBuilder();
+    for (KnotConfig.Item item : group.items) {
+      if (!SettingsStore.get(item.key, item.enabled)) continue;
+      if (sb.length() > 0) sb.append(", ");
+      sb.append(item.label());
+    }
+    return sb.toString();
+  }
+
+  private static String groupSearchTag(KnotConfig.Group group, String title, String desc) {
+    StringBuilder sb = new StringBuilder(title);
+    if (desc != null && !desc.isEmpty()) sb.append(' ').append(desc);
+    for (KnotConfig.Item item : group.items) {
+      sb.append(' ').append(item.label());
+    }
+    return sb.toString().toLowerCase();
+  }
+
+  private void openGroupPicker(KnotConfig.Group group) {
+    KnotConfig.Item[] items = group.items;
+    String[] labels = new String[items.length];
+    boolean[] checked = new boolean[items.length];
+    boolean[] initial = new boolean[items.length];
+    for (int i = 0; i < items.length; i++) {
+      labels[i] = items[i].label();
+      checked[i] = SettingsStore.get(items[i].key, items[i].enabled);
+      initial[i] = checked[i];
+    }
+
+    LineTheme.applyDialogColors(
+        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
+            .setTitle(group.label())
+            .setMultiChoiceItems(
+                labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+            .setPositiveButton(
+                ModuleResources.get(R.string.common_ok),
+                (d, w) -> {
+                  boolean changed = false;
+                  for (int i = 0; i < items.length; i++) {
+                    if (checked[i] == initial[i]) continue;
+                    saveItem(items[i].key, checked[i]);
+                    changed = true;
+                  }
+                  if (changed) dialog.onConfigChanged();
+                })
+            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
+            .show(),
+        ctx);
   }
 
   private void showChoicePicker(
