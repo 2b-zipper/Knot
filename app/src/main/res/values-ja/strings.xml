@@ -195,6 +195,8 @@
     <string name="opt_custom_font_path_desc">使用するフォントファイル(.ttf / .otf)を選択します。</string>
     <string name="file_choose_other">別のファイルを選択</string>
     <string name="file_clear">削除</string>
+    <string name="file_picker_unavailable">ファイル選択画面を開けませんでした。</string>
+    <string name="file_import_failed">選択したファイルを読み込めませんでした。</string>
     <string name="opt_use_amoled_theme_label">AMOLEDテーマを適用する</string>
     <string name="opt_use_amoled_theme_desc">AMOLEDテーマを適用します。『ダークモードでは「ブラック」着せかえを適用』をオフにする必要があります。メニューやダイアログもAMOLEDの配色に揃えます。</string>
     <string name="opt_force_dark_mode_ui_label">着せかえ適用中もダークモードUIを維持</string>

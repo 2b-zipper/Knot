@@ -221,6 +221,8 @@
     <string name="opt_custom_font_path_desc">Choose the font file (.ttf / .otf) to use.</string>
     <string name="file_choose_other">Choose another file</string>
     <string name="file_clear">Delete</string>
+    <string name="file_picker_unavailable">Could not open the file picker.</string>
+    <string name="file_import_failed">Could not import the selected file.</string>
 
     <string name="opt_use_amoled_theme_label">Apply the AMOLED theme</string>
     <string name="opt_use_amoled_theme_desc">Applies the AMOLED theme. You have to turn off \"Apply the Black theme in dark mode\". Menus and dialogs are matched to the AMOLED palette as well.</string>

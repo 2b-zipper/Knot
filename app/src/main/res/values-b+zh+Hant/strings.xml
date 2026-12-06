@@ -195,6 +195,8 @@
     <string name="opt_custom_font_path_desc">選擇要使用的字型檔（.ttf / .otf）。</string>
     <string name="file_choose_other">選擇其他檔案</string>
     <string name="file_clear">刪除</string>
+    <string name="file_picker_unavailable">無法開啟檔案選擇器。</string>
+    <string name="file_import_failed">無法匯入選取的檔案。</string>
     <string name="opt_use_amoled_theme_label">套用AMOLED主題</string>
     <string name="opt_use_amoled_theme_desc">套用AMOLED主題。必須關閉『深色模式時套用「黑色」主題』。選單與對話框也會套用AMOLED的配色。</string>
     <string name="opt_force_dark_mode_ui_label">套用主題時仍維持深色介面</string>

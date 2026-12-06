@@ -16,6 +16,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.view.View;
 import android.view.Window;
 import android.widget.TextView;
+import app.zipper.knot.Knot;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
@@ -44,8 +45,30 @@ final class SettingsDialogs {
       boolean destructive,
       Runnable onPositive,
       Runnable onNegative) {
+    showConfirm(
+        ctx, title, message, positiveLabel, negativeLabel, destructive, onPositive, onNegative, null);
+  }
+
+  static void showConfirm(
+      Context ctx,
+      String title,
+      String message,
+      String positiveLabel,
+      String negativeLabel,
+      boolean destructive,
+      Runnable onPositive,
+      Runnable onNegative,
+      Runnable onCancel) {
     if (showNativeConfirm(
-        ctx, title, message, positiveLabel, negativeLabel, destructive, onPositive, onNegative)) {
+        ctx,
+        title,
+        message,
+        positiveLabel,
+        negativeLabel,
+        destructive,
+        onPositive,
+        onNegative,
+        onCancel)) {
       return;
     }
 
@@ -58,6 +81,7 @@ final class SettingsDialogs {
       builder.setNegativeButton(negativeLabel, clickListener(onNegative));
     }
     AlertDialog dialog = builder.show();
+    if (onCancel != null) dialog.setOnCancelListener(d -> onCancel.run());
     LineTheme.applyDialogColors(dialog, ctx);
     if (destructive && dialog.getButton(DialogInterface.BUTTON_POSITIVE) != null) {
       dialog.getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(dangerColor(ctx));
@@ -72,7 +96,8 @@ final class SettingsDialogs {
       String negativeLabel,
       boolean destructive,
       Runnable onPositive,
-      Runnable onNegative) {
+      Runnable onNegative,
+      Runnable onCancel) {
     Activity activity = SettingsViews.activityOf(ctx);
     LineVersion.Config cfg = LineVersion.get();
     if (activity == null || cfg == null) return false;
@@ -107,10 +132,19 @@ final class SettingsDialogs {
 
       Object shown = Reflect.callMethod(builder, dlg.methodShow);
       if (shown instanceof Dialog) {
-        return styleNativeConfirm((Dialog) shown, activity, hasTitle, hasNegative, destructive);
+        Dialog nativeDialog = (Dialog) shown;
+        if (!styleNativeConfirm(nativeDialog, activity, hasTitle, hasNegative, destructive)) {
+          return false;
+        }
+        if (onCancel != null) nativeDialog.setOnCancelListener(d -> onCancel.run());
+        return true;
+      }
+      if (onCancel != null) {
+        Knot.log("Knot: Native confirm dialog did not return Dialog; onCancel skipped");
       }
       return true;
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Native confirm dialog failed: " + t);
       return false;
     }
   }
@@ -135,7 +169,10 @@ final class SettingsDialogs {
         || !(okBtn instanceof TextView)
         || (hasTitle && !(titleView instanceof TextView))
         || (hasNegative && !(cancelBtn instanceof TextView))) {
-      dialog.dismiss();
+      try {
+        dialog.dismiss();
+      } catch (Throwable ignored) {
+      }
       return false;
     }
 
