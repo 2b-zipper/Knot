@@ -204,7 +204,10 @@ final class HeaderRules {
   private static void agentI(Finder f, LineVersion.Config c) {
     c.agentIInChat.toggleComposableClass =
         f.classUsingId(
-            MethodMatcher.create().modifiers(Modifier.STATIC).returnType("void").paramCount(5),
+            MethodMatcher.create()
+                .modifiers(Modifier.STATIC)
+                .returnType("void")
+                .paramTypes("int", null, null, null, "boolean"),
             "string",
             "chat_agentiinchat_toggle_hideagentiinchat");
 

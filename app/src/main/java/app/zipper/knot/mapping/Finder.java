@@ -39,6 +39,8 @@ import org.luckypray.dexkit.result.UsingFieldData;
 final class Finder {
 
   private static final Pattern LABEL = Pattern.compile("(?:([\\w$]+)\\(|, )(\\w+)=");
+  private static final ClassMatcher COROUTINE =
+      ClassMatcher.create().addMethod(MethodMatcher.create().name("invokeSuspend"));
 
   private final DexKitBridge bridge;
   private final Resources res;
@@ -216,27 +218,22 @@ final class Finder {
   String classUsingId(MethodMatcher using, String type, String name) {
     int id = id(type, name);
     if (planning || id == 0) return "";
-    try {
-      Set<String> users = new LinkedHashSet<>();
-      for (MethodData m : bridge.findMethod(FindMethod.create().matcher(using.usingNumbers(id)))) {
-        users.add(m.getClassName());
-      }
-      return oneName(new ArrayList<>(users));
-    } catch (Throwable t) {
-      return none(t);
-    }
+    return classDeclaring(using.usingNumbers(id));
   }
 
   String classUsingIdIn(String scope, String type, String name) {
+    return classUsingIdIn(scope, MethodMatcher.create(), type, name);
+  }
+
+  String classUsingIdIn(String scope, MethodMatcher using, String type, String name) {
     int id = id(type, name);
-    if (!planning && id != 0 && !scope.isEmpty()) {
+    if (planning || id == 0) return "";
+    MethodMatcher matcher = using.usingNumbers(id);
+    if (!scope.isEmpty()) {
       try {
         Set<String> users = new LinkedHashSet<>();
         for (MethodData m :
-            bridge.findMethod(
-                FindMethod.create()
-                    .searchPackages(scope)
-                    .matcher(MethodMatcher.create().usingNumbers(id)))) {
+            bridge.findMethod(FindMethod.create().searchPackages(scope).matcher(matcher))) {
           if (packageOf(m.getClassName()).equals(scope)) users.add(m.getClassName());
         }
         if (users.size() == 1) return users.iterator().next();
@@ -244,7 +241,19 @@ final class Finder {
         error(t);
       }
     }
-    return classUsingId(type, name);
+    return classDeclaring(matcher);
+  }
+
+  private String classDeclaring(MethodMatcher matcher) {
+    try {
+      Set<String> users = new LinkedHashSet<>();
+      for (MethodData m : bridge.findMethod(FindMethod.create().matcher(matcher))) {
+        users.add(m.getClassName());
+      }
+      return oneName(new ArrayList<>(users));
+    } catch (Throwable t) {
+      return none(t);
+    }
   }
 
   String classAnnotated(String... strings) {
@@ -256,21 +265,28 @@ final class Finder {
     if (!planning && !scope.isEmpty()) {
       try {
         List<String> wanted = Arrays.asList(strings);
-        List<String> found = new ArrayList<>();
-        for (ClassData c : packageClasses(scope)) {
-          for (Set<String> used : annotationStrings(c)) {
-            if (used.containsAll(wanted)) {
-              found.add(c.getName());
-              break;
-            }
-          }
-        }
-        if (found.size() == 1) return found.get(0);
+        String hit = findAnnotated(packageClasses(scope, COROUTINE), wanted);
+        if (!hit.isEmpty()) return hit;
+        hit = findAnnotated(packageClasses(scope, null), wanted);
+        if (!hit.isEmpty()) return hit;
       } catch (Throwable t) {
         error(t);
       }
     }
     return classAnnotated(strings);
+  }
+
+  private String findAnnotated(List<ClassData> scopeClasses, List<String> wanted) {
+    List<String> found = new ArrayList<>();
+    for (ClassData c : scopeClasses) {
+      for (Set<String> used : annotationStrings(c)) {
+        if (used.containsAll(wanted)) {
+          found.add(c.getName());
+          break;
+        }
+      }
+    }
+    return found.size() == 1 ? found.get(0) : "";
   }
 
   private List<Set<String>> annotationStrings(ClassData c) {
@@ -288,16 +304,19 @@ final class Finder {
   }
 
   // Costs more than a query in the package, so only the annotation scans use it
-  private List<ClassData> packageClasses(String scope) {
-    List<ClassData> found = packages.get(scope);
+  private List<ClassData> packageClasses(String scope, ClassMatcher filter) {
+    String key = filter == null ? scope : scope + "#coro";
+    List<ClassData> found = packages.get(key);
     if (found != null) return found;
+    FindClass query = FindClass.create().searchPackages(scope);
+    if (filter != null) query.matcher(filter);
     found = new ArrayList<>();
-    for (ClassData c : bridge.findClass(FindClass.create().searchPackages(scope))) {
+    for (ClassData c : bridge.findClass(query)) {
       if (!packageOf(c.getName()).equals(scope)) continue;
       found.add(c);
       classes.putIfAbsent(c.getName(), c);
     }
-    packages.put(scope, found);
+    packages.put(key, found);
     return found;
   }
 
@@ -895,6 +914,10 @@ final class Finder {
     int open = signature.indexOf("<L");
     int close = open < 0 ? -1 : signature.indexOf(";", open);
     return close < 0 ? "" : signature.substring(open + 2, close).replace('/', '.');
+  }
+
+  boolean hasResource(String type, String name) {
+    return planning || (ready(name) && res.getIdentifier(name, type, pkg) != 0);
   }
 
   int id(String type, String name) {

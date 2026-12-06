@@ -218,6 +218,7 @@ final class ChatRules {
     c.plusMenu.plusMenuComponentClass =
         f.classUsingIdIn(
             Finder.packageOf(f.classUsing("MARK_ALL_AS_READ")),
+            MethodMatcher.create().modifiers(Modifier.STATIC).returnType("void"),
             "drawable",
             "chat_tab_ui_header_plusmenu_addchat");
     c.plusMenu.methodAddMenuItem =
