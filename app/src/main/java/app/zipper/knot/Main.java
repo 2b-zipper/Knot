@@ -189,7 +189,9 @@ public class Main extends XposedModule {
       applyHook(new ScrollPreviewHook(), lpparam);
     }
     if (options.useDefaultCamera.enabled) applyHook(new UseDefaultCameraHook(), lpparam);
-    if (options.muteCameraShutter.enabled) applyHook(new CameraShutterMuteHook(), lpparam);
+    if (options.isEffective(options.muteCameraShutter)) {
+      applyHook(new CameraShutterMuteHook(), lpparam);
+    }
     if (options.showProfileTimestamps.enabled) later.add(ProfileTimestampsHook::new);
     if (options.preventPremiumBlock.enabled) applyHook(new PreventPremiumBlockHook(), lpparam);
 
@@ -197,7 +199,7 @@ public class Main extends XposedModule {
     if (options.removeHomeRecommendations.enabled || options.removeHomeServices.enabled) {
       applyHook(new RemoveHomeContents(), lpparam);
     }
-    if (options.removeOpenChatRecommendations.enabled) {
+    if (options.isEffective(options.removeOpenChatRecommendations)) {
       applyHook(new RemoveOpenChatContents(), lpparam);
     }
     if (options.removeTabNews.enabled
@@ -224,7 +226,9 @@ public class Main extends XposedModule {
     }
     if (options.useCustomFont.enabled) applyHook(new FontUnlockHook(), lpparam);
     if (options.useAmoledTheme.enabled) applyHook(new AmoledThemeHook(), lpparam);
-    if (options.forceDarkModeUi.enabled) applyHook(new ForceDarkModeUiHook(), lpparam);
+    if (options.isEffective(options.forceDarkModeUi)) {
+      applyHook(new ForceDarkModeUiHook(), lpparam);
+    }
     if (options.showThemeOnSubDevice.enabled) applyHook(new ShowThemeOnSubDeviceHook(), lpparam);
 
     if (options.reactionNotification.enabled) applyHook(new ReactionNotification(), lpparam);

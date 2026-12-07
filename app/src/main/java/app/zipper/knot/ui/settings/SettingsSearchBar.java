@@ -84,6 +84,11 @@ final class SettingsSearchBar {
     input.setHint(ModuleResources.get(R.string.settings_search_hint));
   }
 
+  void clear() {
+    hideKeyboard();
+    if (input.getText().length() > 0) input.setText("");
+  }
+
   void clearQuietly() {
     hideKeyboard();
     if (input.getText().length() == 0) return;

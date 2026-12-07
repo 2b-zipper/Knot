@@ -245,4 +245,20 @@ public class KnotConfig {
     }
     return null;
   }
+
+  public boolean isBlocked(Item item) {
+    if (item.disabledWhenEnabledKey != null) {
+      Item blocker = find(item.disabledWhenEnabledKey);
+      if (blocker != null && blocker.enabled) return true;
+    }
+    if (item.requiredEnabledKey != null) {
+      Item req = find(item.requiredEnabledKey);
+      if (req != null && !req.enabled) return true;
+    }
+    return false;
+  }
+
+  public boolean isEffective(Item item) {
+    return item.enabled && !isBlocked(item);
+  }
 }

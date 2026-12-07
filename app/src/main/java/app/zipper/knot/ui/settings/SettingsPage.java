@@ -43,6 +43,9 @@ public final class SettingsPage {
   private final Context ctx;
   private final KnotSettingsDialog dialog;
   private final LinearLayout list;
+  private String[] searchTokens;
+  private String pendingHeader;
+  private int matchedCount;
 
   private SettingsPage(Context ctx, KnotSettingsDialog dialog) {
     this.ctx = ctx;
@@ -51,11 +54,11 @@ public final class SettingsPage {
   }
 
   public static View build(Context ctx, KnotSettingsDialog dialog, KnotConfig.Category category) {
-    return new SettingsPage(ctx, dialog).render(category, false);
+    return new SettingsPage(ctx, dialog).render(category, null);
   }
 
-  public static View buildAllCategories(Context ctx, KnotSettingsDialog dialog) {
-    return new SettingsPage(ctx, dialog).render(null, true);
+  public static View buildSearch(Context ctx, KnotSettingsDialog dialog, String query) {
+    return new SettingsPage(ctx, dialog).render(null, query);
   }
 
   public static void filter(View pageRoot, String query) {
@@ -69,8 +72,7 @@ public final class SettingsPage {
     }
     if (list == null) return;
 
-    String trimmed = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-    String[] tokens = trimmed.isEmpty() ? null : trimmed.split("\\s+");
+    String[] tokens = parseTokens(query);
     boolean isSearching = tokens != null;
     View lastHeader = null;
     View emptyView = null;
@@ -120,6 +122,11 @@ public final class SettingsPage {
     }
   }
 
+  private static String[] parseTokens(String query) {
+    String trimmed = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    return trimmed.isEmpty() ? null : trimmed.split("\\s+");
+  }
+
   private static boolean matchesAll(String text, String[] tokens) {
     for (String token : tokens) {
       if (!text.contains(token)) return false;
@@ -127,18 +134,21 @@ public final class SettingsPage {
     return true;
   }
 
-  private View render(KnotConfig.Category category, boolean expandAll) {
+  private View render(KnotConfig.Category category, String searchQuery) {
     int bgColor = LineTheme.backgroundColor(ctx);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setBackgroundColor(bgColor);
     SettingsViews.padBottomForSystemBars(list, dp(ctx, 24));
+    searchTokens = parseTokens(searchQuery);
+    pendingHeader = null;
+    matchedCount = 0;
 
     if (category != null) {
       addCategoryItems(category);
     } else {
       addStorageSection();
 
-      if (expandAll) {
+      if (searchTokens != null) {
         for (KnotConfig.Category cat : DISPLAY_CATEGORIES) {
           sectionHeader(cat.label());
           addCategoryItems(cat);
@@ -154,7 +164,9 @@ public final class SettingsPage {
       addOtherSection();
     }
 
-    list.addView(buildEmptySearchView());
+    TextView empty = buildEmptySearchView();
+    if (searchTokens != null && matchedCount == 0) empty.setVisibility(View.VISIBLE);
+    list.addView(empty);
 
     ScrollView scroller = new ScrollView(ctx);
     scroller.setBackgroundColor(bgColor);
@@ -179,7 +191,26 @@ public final class SettingsPage {
   }
 
   private void sectionHeader(String text) {
-    SettingsViews.sectionHeader(ctx, list, text);
+    if (searchTokens != null) {
+      pendingHeader = text;
+    } else {
+      SettingsViews.sectionHeader(ctx, list, text);
+    }
+  }
+
+  private void flushPendingHeader() {
+    if (pendingHeader == null) return;
+    SettingsViews.sectionHeader(ctx, list, pendingHeader);
+    pendingHeader = null;
+  }
+
+  private boolean acceptRow(String searchTag) {
+    if (searchTokens != null && (searchTag == null || !matchesAll(searchTag, searchTokens))) {
+      return false;
+    }
+    flushPendingHeader();
+    matchedCount++;
+    return true;
   }
 
   private void addStorageSection() {
@@ -191,6 +222,9 @@ public final class SettingsPage {
     String description =
         ModuleResources.get(
             permissionLost ? R.string.desc_path_permission_lost : R.string.desc_path_row);
+    String searchTag =
+        SettingsViews.searchTag(ModuleResources.get(R.string.cat_storage), description);
+    if (!acceptRow(searchTag)) return;
     row()
         .title(
             activePath == null
@@ -201,7 +235,7 @@ public final class SettingsPage {
             state == SettingsStore.StorageState.READY
                 ? LineTheme.accentGreen(ctx)
                 : SettingsDialogs.dangerColor(ctx))
-        .searchTag(SettingsViews.searchTag(ModuleResources.get(R.string.cat_storage), description))
+        .searchTag(searchTag)
         .onClick(v -> SettingsFilePickers.openFolderPicker(ctx))
         .add();
   }
@@ -209,60 +243,61 @@ public final class SettingsPage {
   private void addBackupSection() {
     sectionHeader(KnotConfig.Category.BACKUP.label());
 
-    row()
-        .title(ModuleResources.get(R.string.opt_backup_label))
-        .description(ModuleResources.get(R.string.opt_backup_desc))
-        .onClick(
-            v -> {
-              if (!SettingsPickers.ensureStorageReady(ctx)) return;
-              BackupRestoreHook.runBackup(ctx);
-            })
-        .add();
+    SettingsViews.Row backupRow = acceptedRow(R.string.opt_backup_label, R.string.opt_backup_desc);
+    if (backupRow != null) {
+      backupRow
+          .onClick(
+              v -> {
+                if (!SettingsPickers.ensureStorageReady(ctx)) return;
+                BackupRestoreHook.runBackup(ctx);
+              })
+          .add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_restore_label))
-        .description(ModuleResources.get(R.string.opt_restore_desc))
-        .onClick(v -> SettingsFilePickers.openRestorePicker(ctx))
-        .add();
+    SettingsViews.Row restoreRow =
+        acceptedRow(R.string.opt_restore_label, R.string.opt_restore_desc);
+    if (restoreRow != null) {
+      restoreRow.onClick(v -> SettingsFilePickers.openRestorePicker(ctx)).add();
+    }
+  }
+
+  private SettingsViews.Row acceptedRow(int titleRes, int descRes) {
+    String title = ModuleResources.get(titleRes);
+    String desc = ModuleResources.get(descRes);
+    String tag = SettingsViews.searchTag(title, desc);
+    return acceptRow(tag) ? row().title(title).description(desc).searchTag(tag) : null;
   }
 
   private void addOtherSection() {
     sectionHeader(KnotConfig.Category.OTHER.label());
 
-    row()
-        .title(ModuleResources.get(R.string.opt_language_label))
-        .description(ModuleResources.get(R.string.opt_language_desc))
-        .value(SettingsPickers.languageLabel())
-        .onClick(v -> SettingsPickers.openLanguagePicker(ctx, dialog))
-        .add();
+    SettingsViews.Row lang = acceptedRow(R.string.opt_language_label, R.string.opt_language_desc);
+    if (lang != null) {
+      lang.value(SettingsPickers.languageLabel())
+          .onClick(v -> SettingsPickers.openLanguagePicker(ctx, dialog))
+          .add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_restart_label))
-        .description(ModuleResources.get(R.string.opt_restart_desc))
-        .noArrow()
-        .onClick(v -> dialog.promptRestart())
-        .add();
+    SettingsViews.Row restart = acceptedRow(R.string.opt_restart_label, R.string.opt_restart_desc);
+    if (restart != null) restart.noArrow().onClick(v -> dialog.promptRestart()).add();
 
-    row()
-        .title(ModuleResources.get(R.string.opt_reset_mappings_label))
-        .description(ModuleResources.get(R.string.opt_reset_mappings_desc))
-        .noArrow()
-        .onClick(v -> SettingsPickers.confirmMappingReset(ctx, dialog))
-        .add();
+    SettingsViews.Row resetMaps =
+        acceptedRow(R.string.opt_reset_mappings_label, R.string.opt_reset_mappings_desc);
+    if (resetMaps != null) {
+      resetMaps.noArrow().onClick(v -> SettingsPickers.confirmMappingReset(ctx, dialog)).add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_about_label))
-        .description(ModuleResources.get(R.string.opt_about_desc))
-        .onClick(v -> dialog.openAbout(ctx))
-        .add();
+    SettingsViews.Row about = acceptedRow(R.string.opt_about_label, R.string.opt_about_desc);
+    if (about != null) about.onClick(v -> dialog.openAbout(ctx)).add();
 
-    row()
-        .title(ModuleResources.get(R.string.settings_reset))
-        .description(ModuleResources.get(R.string.desc_reset_row))
-        .titleColor(SettingsDialogs.dangerColor(ctx))
-        .noArrow()
-        .onClick(v -> SettingsPickers.confirmReset(dialog))
-        .add();
+    SettingsViews.Row reset = acceptedRow(R.string.settings_reset, R.string.desc_reset_row);
+    if (reset != null) {
+      reset
+          .titleColor(SettingsDialogs.dangerColor(ctx))
+          .noArrow()
+          .onClick(v -> SettingsPickers.confirmReset(dialog))
+          .add();
+    }
   }
 
   private void addCategoryItems(KnotConfig.Category category) {
@@ -281,15 +316,23 @@ public final class SettingsPage {
     try {
       KnotConfig.Group group = Main.options.groupOf(item);
       if (group != null) {
-        if (item == group.items[0]) addGroupRow(group);
+        if (item != group.items[0]) return;
+        String title = group.label();
+        String desc = group.description();
+        String tag = groupSearchTag(group, title, desc);
+        if (!acceptRow(tag)) return;
+        addGroupRow(group, title, desc, tag);
         return;
       }
+      if (!acceptRow(SettingsViews.searchTag(item.label(), item.description()))) return;
       if (item == Main.options.customFontPath) {
         String fontName = SettingsFilePickers.currentFontName();
+        String fontPath = SettingsStore.getString(item.key, item.defaultValue);
         addFileRow(
             item,
+            fontPath,
             fontName,
-            styledFontName(item.value, fontName),
+            styledFontName(fontPath, fontName),
             () -> SettingsFilePickers.openFontPicker(ctx),
             () -> SettingsFilePickers.clearFont(ctx));
       } else if (item == Main.options.customRingtonePath) {
@@ -328,16 +371,18 @@ public final class SettingsPage {
   }
 
   private void addFileRow(KnotConfig.Item item, String fileName, Runnable pick, Runnable clear) {
-    addFileRow(item, fileName, fileName, pick, clear);
+    String path = SettingsStore.getString(item.key, item.defaultValue);
+    addFileRow(item, path, fileName, fileName, pick, clear);
   }
 
   private void addFileRow(
       KnotConfig.Item item,
+      String path,
       String fileName,
       CharSequence displayValue,
       Runnable pick,
       Runnable clear) {
-    boolean selected = item.value != null && !item.value.isEmpty() && new File(item.value).isFile();
+    boolean selected = path != null && !path.isEmpty() && new File(path).isFile();
     addPickerRow(
         item,
         selected ? displayValue : "",
@@ -398,7 +443,7 @@ public final class SettingsPage {
     return item.disabledWhenEnabledKey != null || item.requiredEnabledKey != null;
   }
 
-  private static boolean isDisabled(KnotConfig.Item item) {
+  static boolean isDisabled(KnotConfig.Item item) {
     if (item.disabledWhenEnabledKey != null && isEnabled(item.disabledWhenEnabledKey)) {
       return true;
     }
@@ -437,13 +482,10 @@ public final class SettingsPage {
 
   private void applyDisabledState(View row, KnotConfig.Item item, LineVersion.Config cfg) {
     if (!hasDependency(item)) return;
-    boolean isDisabled = isDisabled(item);
-    row.setAlpha(isDisabled ? 0.5f : 1.0f);
-    if (!isDisabled) return;
-
-    Reflect.callMethod(row, cfg.settings.methodSetChecked, false);
-    if (!SettingsStore.isConfigured() || !isEnabled(item.key)) return;
-    saveItem(item.key, false);
+    boolean disabled = isDisabled(item);
+    row.setAlpha(disabled ? 0.5f : 1.0f);
+    boolean checked = !disabled && SettingsStore.get(item.key, item.enabled);
+    Reflect.callMethod(row, cfg.settings.methodSetChecked, checked);
   }
 
   private void toggleItem(View row, KnotConfig.Item item, LineVersion.Config cfg) {
@@ -473,15 +515,13 @@ public final class SettingsPage {
     return true;
   }
 
-  private void addGroupRow(KnotConfig.Group group) {
-    String title = group.label();
-    String desc = group.description();
+  private void addGroupRow(KnotConfig.Group group, String title, String desc, String searchTag) {
     row()
         .title(title)
         .description(desc)
         .value(SettingsPickers.groupSummary(group))
         .divider()
-        .searchTag(groupSearchTag(group, title, desc))
+        .searchTag(searchTag)
         .onClick(v -> SettingsPickers.openGroupPicker(ctx, dialog, group))
         .add();
   }

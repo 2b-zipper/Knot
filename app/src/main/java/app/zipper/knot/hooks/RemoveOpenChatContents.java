@@ -24,6 +24,9 @@ public class RemoveOpenChatContents implements BaseHook {
   }
 
   private static boolean isEnabled(KnotConfig config) {
+    if (SettingsStore.get(config.removeTabOpenChat.key, config.removeTabOpenChat.enabled)) {
+      return false;
+    }
     return SettingsStore.get(
         config.removeOpenChatRecommendations.key, config.removeOpenChatRecommendations.enabled);
   }

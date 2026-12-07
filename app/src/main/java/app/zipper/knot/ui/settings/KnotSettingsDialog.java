@@ -30,15 +30,18 @@ import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class KnotSettingsDialog {
 
   private static final long OPEN_ANIM_MS = 300;
+  private static final long SEARCH_DEBOUNCE_MS = 100L;
 
   private static volatile KnotSettingsDialog active = null;
 
   private final Activity host;
   private final Dialog dialog;
+  private final Handler uiHandler = new Handler(Looper.getMainLooper());
   private final List<Runnable> stateRefreshers = new ArrayList<>();
 
   private View navHeader;
@@ -47,6 +50,8 @@ public final class KnotSettingsDialog {
   private SettingsSearchBar searchBar;
   private View currentPage;
   private View searchPage;
+  private String searchPageQuery = "";
+  private Runnable pendingSearch;
   private boolean showingSearchPage;
   private View aboutView;
   private KnotConfig.Category currentCategory;
@@ -122,6 +127,8 @@ public final class KnotSettingsDialog {
               closeAbout(host);
             } else if (currentCategory != null) {
               backToTopLevel(host);
+            } else if (isTopLevelSearching()) {
+              clearSearch();
             } else {
               close();
             }
@@ -209,6 +216,7 @@ public final class KnotSettingsDialog {
   private void cleanup() {
     if (cleanedUp) return;
     cleanedUp = true;
+    cancelPendingSearch();
     stateRefreshers.clear();
     if (active == this) active = null;
     // Re-hides chats shown by the toggle if permanent hide was turned off
@@ -226,7 +234,10 @@ public final class KnotSettingsDialog {
   void onItemToggled() {
     for (Runnable r : stateRefreshers) r.run();
     DebugMenu.refreshRegistration();
-    if (!showingSearchPage) searchPage = null;
+    if (!showingSearchPage) {
+      searchPage = null;
+      searchPageQuery = "";
+    }
   }
 
   void onConfigChanged() {
@@ -245,7 +256,7 @@ public final class KnotSettingsDialog {
 
     for (KnotConfig.Item item : Main.options.items) {
       if (item.immediate) continue;
-      boolean enabled = SettingsStore.get(item.key, item.enabled);
+      boolean enabled = !SettingsPage.isDisabled(item) && SettingsStore.get(item.key, item.enabled);
       String val = SettingsStore.getString(item.key, item.defaultValue);
       sb.append(item.key).append('=').append(enabled).append(':').append(val);
       if (item.fileBacked) {
@@ -280,19 +291,23 @@ public final class KnotSettingsDialog {
 
   private void reloadItems() {
     if (itemHost == null || searchBar == null) return;
+    cancelPendingSearch();
     host.runOnUiThread(
         () -> {
           searchPage = null;
           searchBar.refreshHint();
           refreshNavHeader();
-          String query = searchBar.query();
+          String trimmed = searchBar.query().trim();
           int scrollY = currentPage != null ? currentPage.getScrollY() : 0;
-          boolean expanded = !query.trim().isEmpty() && currentCategory == null;
+          boolean expanded = !trimmed.isEmpty() && currentCategory == null;
           showingSearchPage = expanded;
-          View page = expanded ? buildSearchPage(host) : buildCategoryPage(host, currentCategory);
+          searchPageQuery = expanded ? trimmed : "";
+          View page =
+              expanded ? buildSearchPage(host, trimmed) : buildCategoryPage(host, currentCategory);
           if (expanded) searchPage = page;
           showPage(page);
-          SettingsPage.filter(page, query);
+          if (aboutActive) page.setOnTouchListener((v, e) -> true);
+          if (!expanded) SettingsPage.filter(page, trimmed);
           restoreScroll(page, scrollY);
         });
   }
@@ -363,7 +378,7 @@ public final class KnotSettingsDialog {
       Reflect.callMethod(navHeader, cfg.main.methodHeaderSetButtonVisibility, true);
     } catch (Throwable ignored) {
     }
-    setNavHeader(host, ModuleResources.get(R.string.settings_title), v -> close());
+    setNavHeader(host, ModuleResources.get(R.string.settings_title), backListener(host));
   }
 
   private void fitNavHeaderToWindow() {
@@ -383,6 +398,8 @@ public final class KnotSettingsDialog {
     return v -> {
       if (currentCategory != null) {
         backToTopLevel(ctx);
+      } else if (isTopLevelSearching()) {
+        clearSearch();
       } else {
         close();
       }
@@ -418,13 +435,37 @@ public final class KnotSettingsDialog {
     container.setBackgroundColor(LineTheme.backgroundColor(host));
   }
 
+  private boolean isTopLevelSearching() {
+    return currentCategory == null
+        && (showingSearchPage || (searchBar != null && !searchBar.query().trim().isEmpty()));
+  }
+
+  private void clearSearch() {
+    cancelPendingSearch();
+    if (searchBar != null && !searchBar.query().isEmpty()) {
+      searchBar.clear();
+    } else {
+      applySearchQuery("");
+    }
+  }
+
+  private void cancelPendingSearch() {
+    if (pendingSearch != null) {
+      uiHandler.removeCallbacks(pendingSearch);
+      pendingSearch = null;
+    }
+  }
+
   private void applySearchQuery(String query) {
     if (itemHost == null) return;
+    cancelPendingSearch();
 
-    if (query.trim().isEmpty()) {
+    String trimmed = query == null ? "" : query.trim();
+    if (trimmed.isEmpty()) {
       if (showingSearchPage) {
         showingSearchPage = false;
         searchPage = null;
+        searchPageQuery = "";
         showPage(buildCategoryPage(host, currentCategory));
       } else if (currentPage != null) {
         SettingsPage.filter(currentPage, "");
@@ -433,16 +474,42 @@ public final class KnotSettingsDialog {
     }
 
     if (currentCategory != null) {
-      if (currentPage != null) SettingsPage.filter(currentPage, query);
+      if (currentPage != null) SettingsPage.filter(currentPage, trimmed);
       return;
     }
 
-    if (!showingSearchPage || searchPage == null) {
-      searchPage = buildSearchPage(host);
-      showingSearchPage = true;
-      showPage(searchPage);
+    if (showingSearchPage && searchPage != null && isRefinement(searchPageQuery, trimmed)) {
+      SettingsPage.filter(searchPage, trimmed);
+      return;
     }
-    SettingsPage.filter(searchPage, query);
+
+    pendingSearch =
+        () -> {
+          pendingSearch = null;
+          if (cleanedUp || aboutActive || itemHost == null || currentCategory != null) return;
+          searchPage = buildSearchPage(host, trimmed);
+          searchPageQuery = trimmed;
+          showingSearchPage = true;
+          showPage(searchPage);
+        };
+    uiHandler.postDelayed(pendingSearch, SEARCH_DEBOUNCE_MS);
+  }
+
+  private static boolean isRefinement(String prevQuery, String nextQuery) {
+    if (prevQuery == null || prevQuery.isEmpty()) return false;
+    String[] prevTokens = prevQuery.toLowerCase(Locale.ROOT).split("\\s+");
+    String[] nextTokens = nextQuery.toLowerCase(Locale.ROOT).split("\\s+");
+    for (String prev : prevTokens) {
+      boolean matched = false;
+      for (String next : nextTokens) {
+        if (next.contains(prev)) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return false;
+    }
+    return true;
   }
 
   private View buildCategoryPage(Context ctx, KnotConfig.Category category) {
@@ -450,9 +517,9 @@ public final class KnotSettingsDialog {
     return SettingsPage.build(ctx, this, category);
   }
 
-  private View buildSearchPage(Context ctx) {
+  private View buildSearchPage(Context ctx, String query) {
     stateRefreshers.clear();
-    return SettingsPage.buildAllCategories(ctx, this);
+    return SettingsPage.buildSearch(ctx, this, query);
   }
 
   private void showPage(View page) {
@@ -470,6 +537,7 @@ public final class KnotSettingsDialog {
 
   private void switchPage(Context ctx, KnotConfig.Category category) {
     if (itemHost == null || navHeader == null) return;
+    cancelPendingSearch();
     if (searchBar != null) searchBar.clearQuietly();
 
     for (int i = itemHost.getChildCount() - 1; i >= 0; i--) {
@@ -483,6 +551,7 @@ public final class KnotSettingsDialog {
     final View oldView = currentPage;
     showingSearchPage = false;
     searchPage = null;
+    searchPageQuery = "";
     boolean forward = (category != null && currentCategory == null);
     currentCategory = category;
 
@@ -511,6 +580,7 @@ public final class KnotSettingsDialog {
 
   void openAbout(Context ctx) {
     if (aboutActive || pageContainer == null || itemHost == null || navHeader == null) return;
+    cancelPendingSearch();
     if (searchBar != null) searchBar.hideKeyboard();
     final View settingsPage = (View) itemHost.getParent();
     if (settingsPage == null) return;
