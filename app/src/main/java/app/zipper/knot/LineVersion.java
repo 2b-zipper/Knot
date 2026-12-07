@@ -75,6 +75,7 @@ public class LineVersion {
     public ChatActivity chatActivity = new ChatActivity();
     public Message message = new Message();
     public KeywordAssist keywordAssist = new KeywordAssist();
+    public CommonDialog commonDialog = new CommonDialog();
     public PermanentHideChat permanentHideChat = new PermanentHideChat();
     public PremiumBlock premiumBlock = new PremiumBlock();
     public OpenChat openChat = new OpenChat();
@@ -903,11 +904,6 @@ public class LineVersion {
       public String hidePopupMessageClass = "";
       public String stringResourceClass = "";
       public String methodStringResource = "";
-      public String dialogBuilderClass = "";
-      public String fieldDialogMessage = "";
-      public String methodDialogPositive = "";
-      public String methodDialogNegative = "";
-      public String methodDialogShow = "";
       public String chatListHideItemClass = "";
       public String methodChatListMenuItem = "";
       public String chatListHideItemField = "";
@@ -929,6 +925,19 @@ public class LineVersion {
       public String methodAlphaModifier = "";
       public String chatListRowBinderClass = "";
       public String methodChatListRowBind = "";
+    }
+
+    public static class CommonDialog {
+      public String builderClass = "";
+      public String fieldTitle = "";
+      public String fieldMessage = "";
+      public String fieldPositiveText = "";
+      public String fieldPositiveListener = "";
+      public String fieldNegativeText = "";
+      public String fieldNegativeListener = "";
+      public String methodPositive = "";
+      public String methodNegative = "";
+      public String methodShow = "";
     }
 
     public static class PremiumBlock {

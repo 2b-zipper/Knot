@@ -8,8 +8,8 @@ public class ForceDarkModeUiHook implements BaseHook {
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
-    if (!config.forceDarkModeUi.enabled) return;
+    if (!config.isEffective(config.forceDarkModeUi)) return;
     NightModePin.install(
-        lpparam, () -> Main.options.forceDarkModeUi.enabled, "Knot: ForceDarkModeUi");
+        lpparam, () -> Main.options.isEffective(Main.options.forceDarkModeUi), "Knot: ForceDarkModeUi");
   }
 }

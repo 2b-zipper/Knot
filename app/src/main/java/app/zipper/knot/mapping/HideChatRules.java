@@ -4,9 +4,6 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
@@ -16,7 +13,6 @@ final class HideChatRules {
 
   static final Mappings.Section[] SECTIONS = {
     HideChatRules::chatList,
-    HideChatRules::dialog,
     HideChatRules::chatTab,
     HideChatRules::hidePopup,
     HideChatRules::chatData
@@ -72,48 +68,6 @@ final class HideChatRules {
                     .usingNumbers(f.id("string", "chatlist_label_hide"))));
     c.permanentHideChat.methodChatMenuItemLabel =
         f.methodOf(c.permanentHideChat.chatMenuHideItemClass, "int", preview);
-  }
-
-  private static void dialog(Finder f, LineVersion.Config c) {
-    c.permanentHideChat.dialogBuilderClass =
-        f.classUsingIdIn(
-            Finder.packageOf(c.permanentHideChat.chatListMenuItemClass),
-            "dimen",
-            "common_dialog_title_bottom_margin");
-    String builder = c.permanentHideChat.dialogBuilderClass;
-
-    // create() shows the title before the message, and the positive button before the negative
-    List<String> shown =
-        Finder.reads(
-            f.methodData(
-                builder,
-                MethodMatcher.create().usingNumbers(f.id("id", "common_dialog_background"))),
-            builder);
-    Comparator<MethodData> byShown = Comparator.comparingInt(m -> shown.indexOf(textField(f, m)));
-    // From 26.17.0 R8 drops the String setters; only the resource id ones remain
-    List<MethodData> texts = f.declaredMethods(builder, sig("void", "int"));
-    if (!texts.isEmpty()) {
-      c.permanentHideChat.fieldDialogMessage = textField(f, Collections.max(texts, byShown));
-    }
-    List<MethodData> buttons =
-        f.declaredMethods(
-            builder, sig("void", "int", "android.content.DialogInterface$OnClickListener"));
-    if (buttons.size() == 2) {
-      buttons.sort(byShown);
-      c.permanentHideChat.methodDialogPositive = buttons.get(0).getName();
-      c.permanentHideChat.methodDialogNegative = buttons.get(1).getName();
-    }
-
-    c.permanentHideChat.methodDialogShow =
-        f.getter(builder, f.field(builder, FieldMatcher.create().type("android.content.Context")));
-  }
-
-  private static String textField(Finder f, MethodData setter) {
-    String builder = setter.getClassName();
-    for (String field : Finder.writes(setter, builder)) {
-      if (f.fieldType(builder, field).equals("java.lang.CharSequence")) return field;
-    }
-    return "";
   }
 
   private static void chatTab(Finder f, LineVersion.Config c) {

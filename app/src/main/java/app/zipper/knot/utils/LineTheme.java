@@ -3,10 +3,12 @@ package app.zipper.knot.utils;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -33,13 +35,29 @@ public final class LineTheme {
   private static volatile int cBackground = 0;
   private static volatile int cPrimaryText = 0;
   private static volatile int cSecondaryText = 0;
+  private static volatile Drawable.ConstantState cRowBgState = null;
+  private static volatile ColorStateList cRowTitleColors = null;
+  private static volatile ColorStateList cRowDescColors = null;
+  private static volatile ColorStateList cRowArrowTint = null;
+  private static volatile ColorFilter cRowArrowFilter = null;
+  private static volatile boolean cRowArrowSampled = false;
 
   private LineTheme() {}
 
   public static void invalidate() {
     ready = false;
     resolvedAt = 0L;
+    clearCache();
+  }
+
+  private static void clearCache() {
     cBackground = cPrimaryText = cSecondaryText = 0;
+    cRowBgState = null;
+    cRowTitleColors = null;
+    cRowDescColors = null;
+    cRowArrowTint = null;
+    cRowArrowFilter = null;
+    cRowArrowSampled = false;
   }
 
   public static int backgroundColor(Context ctx) {
@@ -90,63 +108,64 @@ public final class LineTheme {
 
   private static void ensure(Context ctx) {
     if (ready && System.currentTimeMillis() - resolvedAt < SAMPLE_TTL_MS) return;
-    cBackground = cPrimaryText = cSecondaryText = 0;
+    clearCache();
     try {
       View row = createTextRow(ctx);
-      if (row != null) {
-        cPrimaryText = textColorOf(ctx, row, "setting_title");
-        cSecondaryText = textColorOf(ctx, row, "setting_description");
-        cBackground = surfaceColorOf(ctx, row);
-      }
+      if (row != null) captureRowTheme(ctx, row);
     } catch (Throwable ignored) {
     }
     ready = true;
     resolvedAt = System.currentTimeMillis();
   }
 
-  private static int textColorOf(Context ctx, View row, String idName) {
-    try {
-      TextView tv = findLineView(ctx, row, idName, TextView.class);
-      if (tv != null) return tv.getCurrentTextColor();
-    } catch (Throwable ignored) {
+  private static void captureRowTheme(Context ctx, View row) {
+    View container = findLineView(ctx, row, "setting_item_container", View.class);
+    Drawable containerBg = container != null ? container.getBackground() : null;
+    cBackground = surfaceColorOf(containerBg != null ? containerBg : row.getBackground());
+    if (containerBg != null) cRowBgState = containerBg.getConstantState();
+    TextView title = findLineView(ctx, row, "setting_title", TextView.class);
+    if (title != null) {
+      cPrimaryText = title.getCurrentTextColor();
+      cRowTitleColors = title.getTextColors();
     }
-    return 0;
+    TextView desc = findLineView(ctx, row, "setting_description", TextView.class);
+    if (desc != null) {
+      cSecondaryText = desc.getCurrentTextColor();
+      cRowDescColors = desc.getTextColors();
+    }
+    ImageView arrow = findLineView(ctx, row, "setting_arrow", ImageView.class);
+    if (arrow != null) {
+      cRowArrowSampled = true;
+      cRowArrowTint = arrow.getImageTintList();
+      cRowArrowFilter = arrow.getColorFilter();
+    }
   }
 
   // Rows inflated from a LINE layout miss the theming LINE applies when it builds its own rows
   public static void applyRowTheme(Context ctx, View row) {
     try {
-      View themed = createTextRow(ctx);
-      if (themed == null) return;
-      copyBackground(ctx, themed, row, "setting_item_container");
-      copyTextColor(ctx, themed, row, "setting_title");
-      copyTextColor(ctx, themed, row, "setting_description");
-      copyImageTint(ctx, themed, row, "setting_arrow");
+      ensure(ctx);
+      if (cRowBgState != null) {
+        View dst = findLineView(ctx, row, "setting_item_container", View.class);
+        if (dst != null) dst.setBackground(cRowBgState.newDrawable(ctx.getResources()).mutate());
+      }
+      if (cRowTitleColors != null) {
+        TextView dst = findLineView(ctx, row, "setting_title", TextView.class);
+        if (dst != null) dst.setTextColor(cRowTitleColors);
+      }
+      if (cRowDescColors != null) {
+        TextView dst = findLineView(ctx, row, "setting_description", TextView.class);
+        if (dst != null) dst.setTextColor(cRowDescColors);
+      }
+      if (cRowArrowSampled) {
+        ImageView dstArrow = findLineView(ctx, row, "setting_arrow", ImageView.class);
+        if (dstArrow != null) {
+          dstArrow.setImageTintList(cRowArrowTint);
+          dstArrow.setColorFilter(cRowArrowFilter);
+        }
+      }
     } catch (Throwable ignored) {
     }
-  }
-
-  private static void copyBackground(Context ctx, View from, View to, String idName) {
-    View src = findLineView(ctx, from, idName, View.class);
-    View dst = findLineView(ctx, to, idName, View.class);
-    Drawable bg = src != null ? src.getBackground() : null;
-    if (dst != null && bg != null && bg.getConstantState() != null) {
-      dst.setBackground(bg.getConstantState().newDrawable().mutate());
-    }
-  }
-
-  private static void copyTextColor(Context ctx, View from, View to, String idName) {
-    TextView src = findLineView(ctx, from, idName, TextView.class);
-    TextView dst = findLineView(ctx, to, idName, TextView.class);
-    if (src != null && dst != null) dst.setTextColor(src.getTextColors());
-  }
-
-  private static void copyImageTint(Context ctx, View from, View to, String idName) {
-    ImageView src = findLineView(ctx, from, idName, ImageView.class);
-    ImageView dst = findLineView(ctx, to, idName, ImageView.class);
-    if (src == null || dst == null) return;
-    dst.setImageTintList(src.getImageTintList());
-    dst.setColorFilter(src.getColorFilter());
   }
 
   private static <T extends View> T findLineView(
@@ -156,10 +175,8 @@ public final class LineTheme {
     return type.isInstance(v) ? type.cast(v) : null;
   }
 
-  private static int surfaceColorOf(Context ctx, View row) {
+  private static int surfaceColorOf(Drawable bg) {
     try {
-      View container = findLineView(ctx, row, "setting_item_container", View.class);
-      Drawable bg = (container != null ? container : row).getBackground();
       if (bg == null) return 0;
       if (bg instanceof ColorDrawable) return ((ColorDrawable) bg).getColor();
 

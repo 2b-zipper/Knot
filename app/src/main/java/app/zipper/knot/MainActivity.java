@@ -30,10 +30,10 @@ import androidx.core.splashscreen.SplashScreen;
 public class MainActivity extends Activity {
 
   private static final String LINE_PACKAGE = "jp.naver.line.android";
-  private static final String REPO_URL = "https://github.com/2b-zipper/Knot";
-  private static final String LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
-  private static final String CROWDIN_URL = "https://crowdin.com/project/knot";
-  private static final String KOFI_URL = "https://ko-fi.com/2ipper";
+  public static final String REPO_URL = "https://github.com/2b-zipper/Knot";
+  public static final String LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
+  public static final String CROWDIN_URL = "https://crowdin.com/project/knot";
+  public static final String KOFI_URL = "https://ko-fi.com/2ipper";
   private static final String REPO_HOST = "github.com/2b-zipper/Knot";
   private static final String CROWDIN_HOST = "crowdin.com/project/knot";
   private static final String KOFI_HOST = "ko-fi.com/2ipper";

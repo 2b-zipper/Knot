@@ -18,8 +18,11 @@
     <string name="settings_yes">Yes</string>
     <string name="settings_cancel">Cancel</string>
     <string name="common_close">Close</string>
+    <string name="common_ok">OK</string>
+    <string name="settings_save_failed">Could not save setting.</string>
     <string name="settings_path_picker_hint">Select a storage location</string>
     <string name="settings_search_hint">Search settings…</string>
+    <string name="settings_search_empty">No matching settings</string>
 
     <!-- Categories -->
     <string name="cat_privacy">Privacy</string>
@@ -41,8 +44,7 @@
     <string name="sec_chat_search">Search</string>
     <string name="sec_chat_room">Chat room</string>
     <string name="sec_ads_home">Ads and Home</string>
-    <string name="sec_tabs">Tabs</string>
-    <string name="sec_header_btn">Header buttons</string>
+    <string name="sec_tabs_header">Tabs and header</string>
     <string name="sec_ai">AI</string>
     <string name="sec_font">Font</string>
     <string name="sec_theme">Theme</string>
@@ -188,16 +190,13 @@
     <string name="opt_remove_home_recommendations_desc">Hides the recommended content and feed shown on the Home screen (including HOME26).</string>
     <string name="opt_remove_home_services_label">Hide the Home service list</string>
     <string name="opt_remove_home_services_desc">Hides the service list shown on the Home screen.</string>
-    <string name="opt_remove_tab_news_label">Hide the News/Calls tab</string>
-    <string name="opt_remove_tab_news_desc">Hides the News/Calls tab in the bottom bar.</string>
-    <string name="opt_remove_tab_mini_label">Hide the Apps tab</string>
-    <string name="opt_remove_tab_mini_desc">Hides the Apps tab in the bottom bar.</string>
-    <string name="opt_remove_tab_commerce_label">Hide the Shopping tab</string>
-    <string name="opt_remove_tab_commerce_desc">Hides the Shopping tab in the bottom bar.</string>
-    <string name="opt_remove_tab_wallet_label">Hide the Wallet tab</string>
-    <string name="opt_remove_tab_wallet_desc">Hides the Wallet tab in the bottom bar.</string>
-    <string name="opt_remove_tab_open_chat_label">Hide the OpenChat tab</string>
-    <string name="opt_remove_tab_open_chat_desc">Hides the OpenChat tab in the bottom bar.</string>
+    <string name="opt_hide_tabs_label">Hide bottom tabs</string>
+    <string name="opt_hide_tabs_desc">Choose which tabs to hide from the bottom bar.</string>
+    <string name="tab_news">News/Calls</string>
+    <string name="tab_mini">Apps</string>
+    <string name="tab_commerce">Shopping</string>
+    <string name="tab_wallet">Wallet</string>
+    <string name="tab_open_chat">OpenChat</string>
     <string name="opt_remove_open_chat_recommendations_label">Hide OpenChat tab recommendations</string>
     <string name="opt_remove_open_chat_recommendations_desc">Hides banners, trending lists, categories, live talks, and other non-chat sections in the OpenChat tab, keeping only your joined OpenChats.</string>
     <string name="opt_extend_tab_click_area_label">Extend the tab tap area</string>
@@ -208,16 +207,14 @@
     <string name="opt_home_tab_type_desc">Changes which Home tab variant is used. Choose \"HOME\" to go back to the classic Home screen.</string>
     <string name="home_type_default">Default</string>
 
-    <string name="opt_remove_ai_friends_button_label">Hide the AI Friends button</string>
-    <string name="opt_remove_ai_friends_button_desc">Hides the \"AI Friends\" button at the top right of the Chats tab.</string>
+    <string name="opt_hide_header_buttons_label">Hide header buttons</string>
+    <string name="opt_hide_header_buttons_desc">Choose which buttons to hide at the top right of the Chats tab.</string>
+    <string name="header_btn_ai_friends" translatable="false">AI Friends</string>
+    <string name="header_btn_open_chat">OpenChat</string>
+    <string name="header_btn_calendar">Calendar</string>
+    <string name="header_btn_album">Album (sub-devices)</string>
     <string name="opt_remove_search_bar_agent_i_button_label">Hide Agent i buttons</string>
     <string name="opt_remove_search_bar_agent_i_button_desc">Hides the \"Agent i\" button on every tab together with the \"Show Agent i in chat rooms\" toggle in the chat room \"+\" menu.</string>
-    <string name="opt_remove_open_chat_button_label">Hide the OpenChat button</string>
-    <string name="opt_remove_open_chat_button_desc">Hides the \"OpenChat\" button at the top right of the Chats tab.</string>
-    <string name="opt_remove_calendar_button_label">Hide the Calendar button</string>
-    <string name="opt_remove_calendar_button_desc">Hides the \"Calendar\" button at the top right of the Chats tab.</string>
-    <string name="opt_remove_album_button_label">Hide the Album button (sub-devices)</string>
-    <string name="opt_remove_album_button_desc">Hides the \"Album\" button shown at the top right of the Chats tab on sub-devices.</string>
 
     <string name="opt_use_custom_font_label">Enable a custom font</string>
     <string name="opt_use_custom_font_desc">Applies the selected font file across the whole app. Restart the app for it to take effect.</string>
@@ -225,6 +222,8 @@
     <string name="opt_custom_font_path_desc">Choose the font file (.ttf / .otf) to use.</string>
     <string name="file_choose_other">Choose another file</string>
     <string name="file_clear">Delete</string>
+    <string name="file_picker_unavailable">Could not open the file picker.</string>
+    <string name="file_import_failed">Could not import the selected file.</string>
 
     <string name="opt_use_amoled_theme_label">Apply the AMOLED theme</string>
     <string name="opt_use_amoled_theme_desc">Applies the AMOLED theme. You have to turn off \"Apply the Black theme in dark mode\". Menus and dialogs are matched to the AMOLED palette as well.</string>

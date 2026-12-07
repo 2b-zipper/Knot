@@ -2,6 +2,8 @@ package app.zipper.knot.hooks;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.ColorFilter;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +29,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 public class SettingsUIInjector implements BaseHook {
 
@@ -35,6 +39,29 @@ public class SettingsUIInjector implements BaseHook {
   private static volatile WeakReference<Activity> foregroundActivity = null;
 
   private static volatile WeakReference<Object> targetAdapter = null;
+
+  private static final Map<ImageView, SavedIconState> savedIconStates = new WeakHashMap<>();
+
+  private static final class SavedIconState {
+    final int width;
+    final int height;
+    final ImageView.ScaleType scaleType;
+    final ColorStateList tintList;
+    final ColorFilter colorFilter;
+
+    SavedIconState(
+        int width,
+        int height,
+        ImageView.ScaleType scaleType,
+        ColorStateList tintList,
+        ColorFilter colorFilter) {
+      this.width = width;
+      this.height = height;
+      this.scaleType = scaleType;
+      this.tintList = tintList;
+      this.colorFilter = colorFilter;
+    }
+  }
 
   public static void openSettings(Activity activity) {
     KnotSettingsDialog.show(activity);
@@ -292,14 +319,23 @@ public class SettingsUIInjector implements BaseHook {
       Object currentItem =
           Reflect.callMethod(
               chain.getThisObject(), c.settings.methodGetItem, (int) chain.getArg(1));
-      if (currentItem == null) return chain.proceed();
+      if (currentItem == null) {
+        restoreKnotIcon(chain.getArg(0), c);
+        return chain.proceed();
+      }
       if (currentItem.getClass().getName().equals(c.settings.settingsAdapterWrapperClass)) {
         currentItem = Reflect.getObjectField(currentItem, c.settings.fieldItemModel);
       }
-      if (currentItem == null) return chain.proceed();
+      if (currentItem == null) {
+        restoreKnotIcon(chain.getArg(0), c);
+        return chain.proceed();
+      }
 
       String sourceTag = (String) Reflect.getObjectField(currentItem, c.settings.fieldModelTag);
-      if (!BRAND_TAG.equals(sourceTag)) return chain.proceed();
+      if (!BRAND_TAG.equals(sourceTag)) {
+        restoreKnotIcon(chain.getArg(0), c);
+        return chain.proceed();
+      }
 
       ours = true;
 
@@ -333,10 +369,44 @@ public class SettingsUIInjector implements BaseHook {
     itemView.setOnClickListener(v -> KnotSettingsDialog.show(v.getContext()));
   }
 
+  private void restoreKnotIcon(Object viewHolder, LineVersion.Config c) {
+    if (savedIconStates.isEmpty()) return;
+    try {
+      View itemView = (View) Reflect.getObjectField(viewHolder, c.settings.fieldViewHolderView);
+      if (itemView == null) return;
+      ImageView iconView = itemView.findViewById(c.res.idIcon);
+      SavedIconState saved = iconView == null ? null : savedIconStates.remove(iconView);
+      if (saved == null) return;
+
+      iconView.setImageTintList(saved.tintList);
+      iconView.setColorFilter(saved.colorFilter);
+      iconView.setScaleType(saved.scaleType);
+      ViewGroup.LayoutParams lp = iconView.getLayoutParams();
+      if (lp != null) {
+        lp.width = saved.width;
+        lp.height = saved.height;
+        iconView.setLayoutParams(lp);
+      }
+    } catch (Throwable ignored) {
+    }
+  }
+
   private void applyKnotIcon(View itemView, ImageView iconView) {
     try {
       Drawable icon = SettingsViews.moduleIcon();
       if (icon == null) return;
+
+      ViewGroup.LayoutParams lp = iconView.getLayoutParams();
+      if (!savedIconStates.containsKey(iconView)) {
+        savedIconStates.put(
+            iconView,
+            new SavedIconState(
+                lp != null ? lp.width : ViewGroup.LayoutParams.WRAP_CONTENT,
+                lp != null ? lp.height : ViewGroup.LayoutParams.WRAP_CONTENT,
+                iconView.getScaleType(),
+                iconView.getImageTintList(),
+                iconView.getColorFilter()));
+      }
 
       iconView.setImageTintList(null);
       iconView.setImageDrawable(icon);
@@ -344,7 +414,6 @@ public class SettingsUIInjector implements BaseHook {
       iconView.setVisibility(View.VISIBLE);
 
       int size = SettingsViews.dp(itemView.getContext(), 24);
-      ViewGroup.LayoutParams lp = iconView.getLayoutParams();
       if (lp != null) {
         lp.width = size;
         lp.height = size;

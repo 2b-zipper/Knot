@@ -39,6 +39,7 @@ public final class RestartActivity extends Activity {
   }
 
   public static void requestRestart(Context ctx) {
+    SettingsStore.flush();
     try {
       lifeline = new Binder();
       Bundle extras = new Bundle();

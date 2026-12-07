@@ -2,20 +2,20 @@ package app.zipper.knot.ui.settings;
 
 import static app.zipper.knot.ui.settings.SettingsViews.dp;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.MetricAffectingSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Toast;
+import android.widget.TextView;
+import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.Main;
@@ -23,18 +23,14 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.hooks.BackupRestoreHook;
-import app.zipper.knot.hooks.FcmFixHook;
-import app.zipper.knot.hooks.HomeTabTypeHook;
-import app.zipper.knot.hooks.ReactionNotification;
-import app.zipper.knot.mapping.Mappings;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
 
 public final class SettingsPage {
+
+  private static final String TAG_EMPTY_STATE = "search_empty_state";
 
   private static final KnotConfig.Category[] DISPLAY_CATEGORIES = {
     KnotConfig.Category.PRIVACY,
@@ -44,12 +40,12 @@ public final class SettingsPage {
     KnotConfig.Category.SYSTEM
   };
 
-  private static volatile Object toggleType = null;
-  private static volatile Object statusEnum = null;
-
   private final Context ctx;
   private final KnotSettingsDialog dialog;
   private final LinearLayout list;
+  private String[] searchTokens;
+  private String pendingHeader;
+  private int matchedCount;
 
   private SettingsPage(Context ctx, KnotSettingsDialog dialog) {
     this.ctx = ctx;
@@ -58,11 +54,11 @@ public final class SettingsPage {
   }
 
   public static View build(Context ctx, KnotSettingsDialog dialog, KnotConfig.Category category) {
-    return new SettingsPage(ctx, dialog).render(category, false);
+    return new SettingsPage(ctx, dialog).render(category, null);
   }
 
-  public static View buildAllCategories(Context ctx, KnotSettingsDialog dialog) {
-    return new SettingsPage(ctx, dialog).render(null, true);
+  public static View buildSearch(Context ctx, KnotSettingsDialog dialog, String query) {
+    return new SettingsPage(ctx, dialog).render(null, query);
   }
 
   public static void filter(View pageRoot, String query) {
@@ -76,13 +72,21 @@ public final class SettingsPage {
     }
     if (list == null) return;
 
-    boolean isSearching = !query.isEmpty();
+    String[] tokens = parseTokens(query);
+    boolean isSearching = tokens != null;
     View lastHeader = null;
+    View emptyView = null;
     int itemsInCurrentSection = 0;
+    int totalMatches = 0;
 
     for (int i = 0; i < list.getChildCount(); i++) {
       View child = list.getChildAt(i);
       Object tag = child.getTag();
+
+      if (TAG_EMPTY_STATE.equals(tag)) {
+        emptyView = child;
+        continue;
+      }
 
       if (SettingsViews.TAG_SECTION_HEADER.equals(tag)) {
         if (lastHeader != null) {
@@ -100,9 +104,12 @@ public final class SettingsPage {
       }
 
       if (tag instanceof String) {
-        boolean matches = ((String) tag).contains(query);
+        boolean matches = matchesAll((String) tag, tokens);
         child.setVisibility(matches ? View.VISIBLE : View.GONE);
-        if (matches) itemsInCurrentSection++;
+        if (matches) {
+          itemsInCurrentSection++;
+          totalMatches++;
+        }
       }
     }
 
@@ -110,20 +117,38 @@ public final class SettingsPage {
       lastHeader.setVisibility(
           itemsInCurrentSection > 0 || !isSearching ? View.VISIBLE : View.GONE);
     }
+    if (emptyView != null) {
+      emptyView.setVisibility(isSearching && totalMatches == 0 ? View.VISIBLE : View.GONE);
+    }
   }
 
-  private View render(KnotConfig.Category category, boolean expandAll) {
+  private static String[] parseTokens(String query) {
+    String trimmed = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    return trimmed.isEmpty() ? null : trimmed.split("\\s+");
+  }
+
+  private static boolean matchesAll(String text, String[] tokens) {
+    for (String token : tokens) {
+      if (!text.contains(token)) return false;
+    }
+    return true;
+  }
+
+  private View render(KnotConfig.Category category, String searchQuery) {
     int bgColor = LineTheme.backgroundColor(ctx);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setBackgroundColor(bgColor);
-    list.setPadding(0, 0, 0, dp(ctx, 64));
+    SettingsViews.padBottomForSystemBars(list, dp(ctx, 24));
+    searchTokens = parseTokens(searchQuery);
+    pendingHeader = null;
+    matchedCount = 0;
 
     if (category != null) {
       addCategoryItems(category);
     } else {
       addStorageSection();
 
-      if (expandAll) {
+      if (searchTokens != null) {
         for (KnotConfig.Category cat : DISPLAY_CATEGORIES) {
           sectionHeader(cat.label());
           addCategoryItems(cat);
@@ -139,10 +164,26 @@ public final class SettingsPage {
       addOtherSection();
     }
 
+    TextView empty = buildEmptySearchView();
+    if (searchTokens != null && matchedCount == 0) empty.setVisibility(View.VISIBLE);
+    list.addView(empty);
+
     ScrollView scroller = new ScrollView(ctx);
     scroller.setBackgroundColor(bgColor);
     scroller.addView(list);
     return scroller;
+  }
+
+  private TextView buildEmptySearchView() {
+    TextView empty = new TextView(ctx);
+    empty.setTag(TAG_EMPTY_STATE);
+    empty.setText(ModuleResources.get(R.string.settings_search_empty));
+    empty.setTextColor(LineTheme.secondaryTextColor(ctx));
+    empty.setTextSize(14);
+    empty.setGravity(Gravity.CENTER);
+    empty.setPadding(dp(ctx, 24), dp(ctx, 48), dp(ctx, 24), dp(ctx, 48));
+    empty.setVisibility(View.GONE);
+    return empty;
   }
 
   private SettingsViews.Row row() {
@@ -150,7 +191,26 @@ public final class SettingsPage {
   }
 
   private void sectionHeader(String text) {
-    SettingsViews.sectionHeader(ctx, list, text);
+    if (searchTokens != null) {
+      pendingHeader = text;
+    } else {
+      SettingsViews.sectionHeader(ctx, list, text);
+    }
+  }
+
+  private void flushPendingHeader() {
+    if (pendingHeader == null) return;
+    SettingsViews.sectionHeader(ctx, list, pendingHeader);
+    pendingHeader = null;
+  }
+
+  private boolean acceptRow(String searchTag) {
+    if (searchTokens != null && (searchTag == null || !matchesAll(searchTag, searchTokens))) {
+      return false;
+    }
+    flushPendingHeader();
+    matchedCount++;
+    return true;
   }
 
   private void addStorageSection() {
@@ -162,6 +222,9 @@ public final class SettingsPage {
     String description =
         ModuleResources.get(
             permissionLost ? R.string.desc_path_permission_lost : R.string.desc_path_row);
+    String searchTag =
+        SettingsViews.searchTag(ModuleResources.get(R.string.cat_storage), description);
+    if (!acceptRow(searchTag)) return;
     row()
         .title(
             activePath == null
@@ -169,101 +232,72 @@ public final class SettingsPage {
                 : activePath)
         .description(description)
         .titleColor(
-            state == SettingsStore.StorageState.READY ? LineTheme.accentGreen(ctx) : Color.RED)
-        .searchTag(SettingsViews.searchTag(ModuleResources.get(R.string.cat_storage), description))
+            state == SettingsStore.StorageState.READY
+                ? LineTheme.accentGreen(ctx)
+                : SettingsDialogs.dangerColor(ctx))
+        .searchTag(searchTag)
         .onClick(v -> SettingsFilePickers.openFolderPicker(ctx))
         .add();
   }
 
   private void addBackupSection() {
-    sectionHeader(ModuleResources.get(R.string.cat_backup));
+    sectionHeader(KnotConfig.Category.BACKUP.label());
 
-    row()
-        .title(ModuleResources.get(R.string.opt_backup_label))
-        .description(ModuleResources.get(R.string.opt_backup_desc))
-        .onClick(v -> BackupRestoreHook.runBackup(ctx))
-        .add();
+    SettingsViews.Row backupRow = acceptedRow(R.string.opt_backup_label, R.string.opt_backup_desc);
+    if (backupRow != null) {
+      backupRow
+          .onClick(
+              v -> {
+                if (!SettingsPickers.ensureStorageReady(ctx)) return;
+                BackupRestoreHook.runBackup(ctx);
+              })
+          .add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_restore_label))
-        .description(ModuleResources.get(R.string.opt_restore_desc))
-        .onClick(v -> SettingsFilePickers.openRestorePicker(ctx))
-        .add();
+    SettingsViews.Row restoreRow =
+        acceptedRow(R.string.opt_restore_label, R.string.opt_restore_desc);
+    if (restoreRow != null) {
+      restoreRow.onClick(v -> SettingsFilePickers.openRestorePicker(ctx)).add();
+    }
+  }
+
+  private SettingsViews.Row acceptedRow(int titleRes, int descRes) {
+    String title = ModuleResources.get(titleRes);
+    String desc = ModuleResources.get(descRes);
+    String tag = SettingsViews.searchTag(title, desc);
+    return acceptRow(tag) ? row().title(title).description(desc).searchTag(tag) : null;
   }
 
   private void addOtherSection() {
-    sectionHeader(ModuleResources.get(R.string.cat_other));
+    sectionHeader(KnotConfig.Category.OTHER.label());
 
-    row()
-        .title(ModuleResources.get(R.string.opt_language_label))
-        .description(ModuleResources.get(R.string.opt_language_desc))
-        .value(languageLabel())
-        .onClick(v -> openLanguagePicker())
-        .add();
+    SettingsViews.Row lang = acceptedRow(R.string.opt_language_label, R.string.opt_language_desc);
+    if (lang != null) {
+      lang.value(SettingsPickers.languageLabel())
+          .onClick(v -> SettingsPickers.openLanguagePicker(ctx, dialog))
+          .add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_restart_label))
-        .description(ModuleResources.get(R.string.opt_restart_desc))
-        .noArrow()
-        .onClick(v -> dialog.promptRestart())
-        .add();
+    SettingsViews.Row restart = acceptedRow(R.string.opt_restart_label, R.string.opt_restart_desc);
+    if (restart != null) restart.noArrow().onClick(v -> dialog.promptRestart()).add();
 
-    row()
-        .title(ModuleResources.get(R.string.opt_reset_mappings_label))
-        .description(ModuleResources.get(R.string.opt_reset_mappings_desc))
-        .noArrow()
-        .onClick(v -> confirmMappingReset())
-        .add();
+    SettingsViews.Row resetMaps =
+        acceptedRow(R.string.opt_reset_mappings_label, R.string.opt_reset_mappings_desc);
+    if (resetMaps != null) {
+      resetMaps.noArrow().onClick(v -> SettingsPickers.confirmMappingReset(ctx, dialog)).add();
+    }
 
-    row()
-        .title(ModuleResources.get(R.string.opt_about_label))
-        .description(ModuleResources.get(R.string.opt_about_desc))
-        .onClick(v -> dialog.openAbout(ctx))
-        .add();
+    SettingsViews.Row about = acceptedRow(R.string.opt_about_label, R.string.opt_about_desc);
+    if (about != null) about.onClick(v -> dialog.openAbout(ctx)).add();
 
-    row()
-        .title(ModuleResources.get(R.string.settings_reset))
-        .description(ModuleResources.get(R.string.desc_reset_row))
-        .titleColor(Color.RED)
-        .noArrow()
-        .onClick(v -> confirmReset())
-        .add();
-  }
-
-  private void confirmReset() {
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.settings_reset))
-            .setMessage(ModuleResources.get(R.string.settings_reset_confirm))
-            .setPositiveButton(
-                ModuleResources.get(R.string.settings_reset_ok),
-                (d, w) -> {
-                  SettingsStore.reset();
-                  SettingsStore.load(Main.options);
-                  ModuleResources.invalidate();
-                  dialog.onConfigChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
-  }
-
-  private void confirmMappingReset() {
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.opt_reset_mappings_label))
-            .setMessage(ModuleResources.get(R.string.opt_reset_mappings_confirm))
-            .setPositiveButton(
-                ModuleResources.get(R.string.settings_reset_ok),
-                (d, w) -> {
-                  Mappings.reset(ctx);
-                  dialog.onMappingsReset();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
+    SettingsViews.Row reset = acceptedRow(R.string.settings_reset, R.string.desc_reset_row);
+    if (reset != null) {
+      reset
+          .titleColor(SettingsDialogs.dangerColor(ctx))
+          .noArrow()
+          .onClick(v -> SettingsPickers.confirmReset(dialog))
+          .add();
+    }
   }
 
   private void addCategoryItems(KnotConfig.Category category) {
@@ -280,43 +314,55 @@ public final class SettingsPage {
 
   private void addItemRow(KnotConfig.Item item) {
     try {
-      switch (item.key) {
-        case "custom_font_path":
-          String fontName = SettingsFilePickers.currentFontName();
-          addFileRow(
-              item,
-              fontName,
-              styledFontName(item.value, fontName),
-              () -> SettingsFilePickers.openFontPicker(ctx),
-              () -> SettingsFilePickers.clearFont(ctx));
-          break;
-        case "custom_ringtone_path":
-          addFileRow(
-              item,
-              SettingsFilePickers.currentRingtoneName(),
-              () -> SettingsFilePickers.openRingtonePicker(ctx),
-              () -> SettingsFilePickers.clearRingtone(ctx));
-          break;
-        case "home_tab_type":
-          String homeType = SettingsStore.getString(item.key, "");
-          addPickerRow(
-              item,
-              homeType.isEmpty() ? ModuleResources.get(R.string.home_type_default) : homeType,
-              v -> openHomeTypePicker(item));
-          break;
-        case "fcm_fix_mode":
-          addPickerRow(item, fcmFixModeLabel(), v -> openFcmFixModePicker(item));
-          break;
-        case "reaction_notification_target":
-          addPickerRow(item, reactionTargetLabel(), v -> openReactionTargetPicker(item));
-          break;
-        case "fcm_force_registration":
-          addPickerRow(item, v -> forceFcmRegistration());
-          break;
-        default:
-          addToggleRow(item);
+      KnotConfig.Group group = Main.options.groupOf(item);
+      if (group != null) {
+        if (item != group.items[0]) return;
+        String title = group.label();
+        String desc = group.description();
+        String tag = groupSearchTag(group, title, desc);
+        if (!acceptRow(tag)) return;
+        addGroupRow(group, title, desc, tag);
+        return;
       }
-    } catch (Throwable ignored) {
+      if (!acceptRow(SettingsViews.searchTag(item.label(), item.description()))) return;
+      if (item == Main.options.customFontPath) {
+        String fontName = SettingsFilePickers.currentFontName();
+        String fontPath = SettingsStore.getString(item.key, item.defaultValue);
+        addFileRow(
+            item,
+            fontPath,
+            fontName,
+            styledFontName(fontPath, fontName),
+            () -> SettingsFilePickers.openFontPicker(ctx),
+            () -> SettingsFilePickers.clearFont(ctx));
+      } else if (item == Main.options.customRingtonePath) {
+        addFileRow(
+            item,
+            SettingsFilePickers.currentRingtoneName(),
+            () -> SettingsFilePickers.openRingtonePicker(ctx),
+            () -> SettingsFilePickers.clearRingtone(ctx));
+      } else if (item == Main.options.homeTabType) {
+        addPickerRow(
+            item,
+            SettingsPickers.homeTabTypeLabel(item),
+            v -> SettingsPickers.openHomeTypePicker(ctx, dialog, item));
+      } else if (item == Main.options.fcmFixMode) {
+        addPickerRow(
+            item,
+            SettingsPickers.fcmFixModeLabel(),
+            v -> SettingsPickers.openFcmFixModePicker(ctx, dialog, item));
+      } else if (item == Main.options.reactionNotificationTarget) {
+        addPickerRow(
+            item,
+            SettingsPickers.reactionTargetLabel(),
+            v -> SettingsPickers.openReactionTargetPicker(ctx, dialog, item));
+      } else if (item == Main.options.fcmForceRegistration) {
+        addPickerRow(item, v -> SettingsPickers.forceFcmRegistration(ctx));
+      } else {
+        addToggleRow(item);
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to build settings row for " + item.key + ": " + t);
     }
   }
 
@@ -325,24 +371,28 @@ public final class SettingsPage {
   }
 
   private void addFileRow(KnotConfig.Item item, String fileName, Runnable pick, Runnable clear) {
-    addFileRow(item, fileName, fileName, pick, clear);
+    String path = SettingsStore.getString(item.key, item.defaultValue);
+    addFileRow(item, path, fileName, fileName, pick, clear);
   }
 
   private void addFileRow(
       KnotConfig.Item item,
+      String path,
       String fileName,
       CharSequence displayValue,
       Runnable pick,
       Runnable clear) {
-    boolean selected = new File(item.value).isFile();
+    boolean selected = path != null && !path.isEmpty() && new File(path).isFile();
     addPickerRow(
         item,
         selected ? displayValue : "",
         v -> {
+          if (!SettingsPickers.ensureStorageReady(ctx)) return;
           if (!selected) {
             pick.run();
           } else {
-            openFileActions(fileName.isEmpty() ? item.label() : fileName, pick, clear);
+            SettingsPickers.openFileActions(
+                dialog, fileName.isEmpty() ? item.label() : fileName, pick, clear);
           }
         });
   }
@@ -370,19 +420,6 @@ public final class SettingsPage {
     return span;
   }
 
-  private void openFileActions(String title, Runnable pick, Runnable clear) {
-    String[] actions = {
-      ModuleResources.get(R.string.file_choose_other), ModuleResources.get(R.string.file_clear)
-    };
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(title)
-            .setItems(actions, (d, which) -> (which == 0 ? pick : clear).run())
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        ctx);
-  }
-
   private void addPickerRow(
       KnotConfig.Item item, CharSequence value, View.OnClickListener onClick) {
     View row =
@@ -406,7 +443,7 @@ public final class SettingsPage {
     return item.disabledWhenEnabledKey != null || item.requiredEnabledKey != null;
   }
 
-  private static boolean isDisabled(KnotConfig.Item item) {
+  static boolean isDisabled(KnotConfig.Item item) {
     if (item.disabledWhenEnabledKey != null && isEnabled(item.disabledWhenEnabledKey)) {
       return true;
     }
@@ -425,7 +462,8 @@ public final class SettingsPage {
     Reflect.callMethod(row, cfg.settings.methodSetTitleText, item.label());
     Reflect.callMethod(row, cfg.settings.methodSetDescription, item.description(), null, null);
 
-    cacheToggleConstants(cfg);
+    Object toggleType = SettingsViews.switchToggleType(ctx, cfg);
+    Object statusEnum = SettingsViews.switchSyncSuccess(ctx, cfg);
     if (toggleType != null) Reflect.callMethod(row, cfg.settings.methodSetItemType, toggleType);
     if (statusEnum != null) Reflect.callMethod(row, cfg.settings.methodSetSyncStatus, statusEnum);
 
@@ -442,33 +480,12 @@ public final class SettingsPage {
     list.addView(row);
   }
 
-  private void cacheToggleConstants(LineVersion.Config cfg) {
-    if (toggleType != null && statusEnum != null) return;
-    try {
-      View probe = LayoutInflater.from(ctx).inflate(cfg.res.layoutCheckbox, null, false);
-      for (Method m : probe.getClass().getMethods()) {
-        if (m.getParameterCount() != 1) continue;
-        Class<?> p = m.getParameterTypes()[0];
-        if (!p.isEnum()) continue;
-        if ("setItemType".equals(m.getName())) {
-          for (Object c : p.getEnumConstants()) if ("TOGGLE".equals(c.toString())) toggleType = c;
-        } else if ("setSyncStatus".equals(m.getName())) {
-          for (Object c : p.getEnumConstants()) if ("SUCCESS".equals(c.toString())) statusEnum = c;
-        }
-      }
-    } catch (Throwable ignored) {
-    }
-  }
-
   private void applyDisabledState(View row, KnotConfig.Item item, LineVersion.Config cfg) {
     if (!hasDependency(item)) return;
-    boolean isDisabled = isDisabled(item);
-    row.setAlpha(isDisabled ? 0.5f : 1.0f);
-    if (!isDisabled) return;
-
-    Reflect.callMethod(row, cfg.settings.methodSetChecked, false);
-    if (!isEnabled(item.key)) return;
-    saveItem(item.key, false);
+    boolean disabled = isDisabled(item);
+    row.setAlpha(disabled ? 0.5f : 1.0f);
+    boolean checked = !disabled && SettingsStore.get(item.key, item.enabled);
+    Reflect.callMethod(row, cfg.settings.methodSetChecked, checked);
   }
 
   private void toggleItem(View row, KnotConfig.Item item, LineVersion.Config cfg) {
@@ -476,145 +493,45 @@ public final class SettingsPage {
       Reflect.callMethod(row, cfg.settings.methodSetChecked, false);
       return;
     }
+    if (!SettingsPickers.ensureStorageReady(ctx)) {
+      Reflect.callMethod(
+          row, cfg.settings.methodSetChecked, SettingsStore.get(item.key, item.enabled));
+      return;
+    }
     boolean newState = !SettingsStore.get(item.key, item.enabled);
+    if (!saveItem(item.key, newState)) {
+      Reflect.callMethod(row, cfg.settings.methodSetChecked, !newState);
+      SettingsPickers.toast(ctx, ModuleResources.get(R.string.settings_save_failed));
+      return;
+    }
     Reflect.callMethod(row, cfg.settings.methodSetChecked, newState);
-    saveItem(item.key, newState);
     dialog.onItemToggled();
   }
 
-  private static void saveItem(String key, boolean enabled) {
-    SettingsStore.save(key, enabled);
+  private static boolean saveItem(String key, boolean enabled) {
+    if (!SettingsStore.save(key, enabled)) return false;
     KnotConfig.Item registered = Main.options.find(key);
     if (registered != null) registered.enabled = enabled;
+    return true;
   }
 
-  static void saveItem(String key, String value) {
-    SettingsStore.save(key, value);
-    KnotConfig.Item registered = Main.options.find(key);
-    if (registered != null) registered.value = value;
+  private void addGroupRow(KnotConfig.Group group, String title, String desc, String searchTag) {
+    row()
+        .title(title)
+        .description(desc)
+        .value(SettingsPickers.groupSummary(group))
+        .divider()
+        .searchTag(searchTag)
+        .onClick(v -> SettingsPickers.openGroupPicker(ctx, dialog, group))
+        .add();
   }
 
-  private void forceFcmRegistration() {
-    toast(
-        FcmFixHook.requestFcmTokenRefresh(ctx.getClassLoader())
-            ? ModuleResources.get(R.string.fcm_force_registration_started)
-            : ModuleResources.get(R.string.fcm_force_registration_failed));
-  }
-
-  private void toast(String message) {
-    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show();
-  }
-
-  private static String languageLabel() {
-    String tag = ModuleResources.language();
-    return tag.isEmpty()
-        ? ModuleResources.get(R.string.language_system)
-        : ModuleResources.displayName(tag);
-  }
-
-  private void openLanguagePicker() {
-    List<String> values = new ArrayList<>();
-    List<String> labels = new ArrayList<>();
-    values.add(ModuleResources.LANGUAGE_SYSTEM);
-    labels.add(ModuleResources.get(R.string.language_system));
-    for (String tag : ModuleResources.SUPPORTED_LANGUAGES) {
-      values.add(tag);
-      labels.add(ModuleResources.displayName(tag));
+  private static String groupSearchTag(KnotConfig.Group group, String title, String desc) {
+    StringBuilder sb = new StringBuilder(title);
+    if (desc != null && !desc.isEmpty()) sb.append(' ').append(desc);
+    for (KnotConfig.Item item : group.items) {
+      sb.append(' ').append(item.label());
     }
-
-    Context dialogCtx = dialog.dialogContext();
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(dialogCtx, LineTheme.dialogTheme(dialogCtx))
-            .setTitle(ModuleResources.get(R.string.opt_language_label))
-            .setSingleChoiceItems(
-                labels.toArray(new String[0]),
-                Math.max(values.indexOf(ModuleResources.language()), 0),
-                (d, which) -> {
-                  ModuleResources.setLanguage(values.get(which));
-                  d.dismiss();
-                  dialog.onLanguageChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        dialogCtx);
-  }
-
-  private static String fcmFixMode() {
-    return SettingsStore.getString("fcm_fix_mode", FcmFixHook.MODE_FIS);
-  }
-
-  private static String fcmFixModeLabel() {
-    return ModuleResources.get(
-        FcmFixHook.MODE_LEGY.equals(fcmFixMode())
-            ? R.string.fcm_fix_mode_legy
-            : R.string.fcm_fix_mode_fis);
-  }
-
-  private void openFcmFixModePicker(KnotConfig.Item item) {
-    List<String> values = new ArrayList<>();
-    values.add(FcmFixHook.MODE_LEGY);
-    values.add(FcmFixHook.MODE_FIS);
-
-    String[] labels = {
-      ModuleResources.get(R.string.fcm_fix_mode_legy),
-      ModuleResources.get(R.string.fcm_fix_mode_fis)
-    };
-
-    showChoicePicker(item, values, labels, fcmFixMode());
-  }
-
-  private static String reactionTarget() {
-    return SettingsStore.getString("reaction_notification_target", ReactionNotification.TARGET_ALL);
-  }
-
-  private static String reactionTargetLabel() {
-    return ModuleResources.get(
-        ReactionNotification.TARGET_OWN.equals(reactionTarget())
-            ? R.string.reaction_notif_target_own
-            : R.string.reaction_notif_target_all);
-  }
-
-  private void openReactionTargetPicker(KnotConfig.Item item) {
-    List<String> values = new ArrayList<>();
-    values.add(ReactionNotification.TARGET_ALL);
-    values.add(ReactionNotification.TARGET_OWN);
-
-    String[] labels = {
-      ModuleResources.get(R.string.reaction_notif_target_all),
-      ModuleResources.get(R.string.reaction_notif_target_own)
-    };
-
-    showChoicePicker(item, values, labels, reactionTarget());
-  }
-
-  private void openHomeTypePicker(KnotConfig.Item item) {
-    List<String> values = new ArrayList<>();
-    values.add("");
-    values.addAll(HomeTabTypeHook.availableHomeTypes(ctx.getClassLoader()));
-
-    String[] labels = values.toArray(new String[0]);
-    labels[0] = ModuleResources.get(R.string.home_type_default);
-
-    showChoicePicker(item, values, labels, SettingsStore.getString(item.key, ""));
-  }
-
-  private void showChoicePicker(
-      KnotConfig.Item item, List<String> values, String[] labels, String current) {
-    LineTheme.applyDialogColors(
-        new AlertDialog.Builder(ctx, LineTheme.dialogTheme(ctx))
-            .setTitle(item.label())
-            .setSingleChoiceItems(
-                labels,
-                Math.max(values.indexOf(current), 0),
-                (d, which) -> {
-                  String selected = values.get(which);
-                  d.dismiss();
-                  if (selected.equals(current)) return;
-                  saveItem(item.key, selected);
-                  dialog.onConfigChanged();
-                })
-            .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
-            .show(),
-        ctx);
+    return sb.toString().toLowerCase(Locale.ROOT);
   }
 }

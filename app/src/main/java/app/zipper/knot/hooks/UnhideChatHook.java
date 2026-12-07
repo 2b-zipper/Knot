@@ -258,11 +258,10 @@ public class UnhideChatHook implements BaseHook {
         Knot.log("Knot: UnhideChat dialog has no foreground activity");
         return;
       }
-      Object builder = Reflect.newInstance(Reflect.findClass(cfg.dialogBuilderClass, cl), activity);
+      LineVersion.Config.CommonDialog dlg = LineVersion.get().commonDialog;
+      Object builder = Reflect.newInstance(Reflect.findClass(dlg.builderClass, cl), activity);
       Reflect.setObjectField(
-          builder,
-          cfg.fieldDialogMessage,
-          ModuleResources.get(R.string.unhide_chat_confirm_message));
+          builder, dlg.fieldMessage, ModuleResources.get(R.string.unhide_chat_confirm_message));
       DialogInterface.OnClickListener onUnhide =
           (dialog, which) -> {
             try {
@@ -271,10 +270,9 @@ public class UnhideChatHook implements BaseHook {
               Knot.log("Knot: UnhideChat unhide failed: " + t);
             }
           };
-      Reflect.callMethod(
-          builder, cfg.methodDialogPositive, lineStringId(cfg.unhideLabelRes), onUnhide);
-      Reflect.callMethod(builder, cfg.methodDialogNegative, lineStringId(cfg.cancelLabelRes), null);
-      Reflect.callMethod(builder, cfg.methodDialogShow);
+      Reflect.callMethod(builder, dlg.methodPositive, lineStringId(cfg.unhideLabelRes), onUnhide);
+      Reflect.callMethod(builder, dlg.methodNegative, lineStringId(cfg.cancelLabelRes), null);
+      Reflect.callMethod(builder, dlg.methodShow);
     } catch (Throwable t) {
       Knot.log("Knot: UnhideChat dialog error: " + t);
     }

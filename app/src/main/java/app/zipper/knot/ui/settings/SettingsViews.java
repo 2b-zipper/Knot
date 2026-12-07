@@ -12,26 +12,32 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewPropertyAnimator;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.zipper.knot.Knot;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
+import java.lang.reflect.Method;
+import java.util.Locale;
 
 public final class SettingsViews {
 
   public static final String TAG_SECTION_HEADER = "section_header";
 
   private static final long PAGE_ANIM_MS = 250;
-  private static final long REPEAT_TAP_MS = 500;
+  private static final long REPEAT_TAP_MS = 250;
 
   private static long lastTapAt;
+  private static volatile Object switchToggleType;
+  private static volatile Object switchRadioType;
+  private static volatile Object switchSyncSuccess;
 
   private SettingsViews() {}
 
@@ -64,41 +70,126 @@ public final class SettingsViews {
     win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
     win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
     win.setStatusBarColor(Color.TRANSPARENT);
+    win.setNavigationBarColor(Color.TRANSPARENT);
 
-    int visibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-    if (!LineTheme.isDark(ctx)) {
+    boolean lightBars = !LineTheme.isDark(ctx);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      win.setDecorFitsSystemWindows(false);
+      int lightMask =
+          WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+              | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      setBarAppearanceApi30(win, lightBars, lightMask);
+      win.getDecorView().post(() -> setBarAppearanceApi30(win, lightBars, lightMask));
+    } else {
+      applyBarAppearanceLegacy(win, lightBars);
+    }
+
+    win.getDecorView().setPadding(0, 0, 0, 0);
+    win.getDecorView().requestApplyInsets();
+  }
+
+  static void applyNavBarAppearance(Window win, boolean lightNavBar) {
+    if (win == null) return;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      setBarAppearanceApi30(win, lightNavBar, mask);
+      win.getDecorView().post(() -> setBarAppearanceApi30(win, lightNavBar, mask));
+    } else {
+      setNavBarAppearanceLegacy(win, lightNavBar);
+    }
+  }
+
+  private static void setBarAppearanceApi30(Window win, boolean light, int mask) {
+    WindowInsetsController controller = win.getInsetsController();
+    if (controller == null) controller = win.getDecorView().getWindowInsetsController();
+    if (controller == null) return;
+    controller.setSystemBarsAppearance(light ? mask : 0, mask);
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void setNavBarAppearanceLegacy(Window win, boolean lightNavBar) {
+    View decor = win.getDecorView();
+    int flags = decor.getSystemUiVisibility();
+    int flag = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    decor.setSystemUiVisibility(lightNavBar ? flags | flag : flags & ~flag);
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void applyBarAppearanceLegacy(Window win, boolean lightBars) {
+    int visibility =
+        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if (lightBars) {
       visibility |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
     }
     win.getDecorView().setSystemUiVisibility(visibility);
-    win.getDecorView().setPadding(0, 0, 0, 0);
-    win.getDecorView().requestApplyInsets();
   }
 
   public static void padForSystemBars(View target) {
     target.setOnApplyWindowInsetsListener(
         (v, insets) -> {
-          if (Build.VERSION.SDK_INT >= 30) {
-            padForApi30(v, insets);
-          } else {
-            padForLegacy(v, insets);
-          }
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(bars[0], bars[1], bars[2], bars[3]);
           return insets;
         });
+    requestApplyInsetsWhenAttached(target);
   }
 
-  private static void padForApi30(View target, WindowInsets insets) {
-    Insets bars =
-        insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-    target.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+  public static void padHorizontalForSystemBars(View target) {
+    target.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(bars[0], v.getPaddingTop(), bars[2], v.getPaddingBottom());
+          return insets;
+        });
+    requestApplyInsetsWhenAttached(target);
+  }
+
+  public static void padBottomForSystemBars(View target, int extraBottomPx) {
+    target.setPadding(
+        target.getPaddingLeft(), target.getPaddingTop(), target.getPaddingRight(), extraBottomPx);
+    target.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(
+              v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), bars[3] + extraBottomPx);
+          return insets;
+        });
+    requestApplyInsetsWhenAttached(target);
+  }
+
+  private static void requestApplyInsetsWhenAttached(View target) {
+    target.addOnAttachStateChangeListener(
+        new View.OnAttachStateChangeListener() {
+          @Override
+          public void onViewAttachedToWindow(View v) {
+            v.requestApplyInsets();
+          }
+
+          @Override
+          public void onViewDetachedFromWindow(View v) {}
+        });
+    if (target.isAttachedToWindow()) target.requestApplyInsets();
+  }
+
+  static int[] extractSystemBarInsets(WindowInsets insets) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      Insets bars =
+          insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+      return new int[] {bars.left, bars.top, bars.right, bars.bottom};
+    }
+    return legacyInsets(insets);
   }
 
   @SuppressWarnings("deprecation")
-  private static void padForLegacy(View target, WindowInsets insets) {
-    target.setPadding(
-        insets.getSystemWindowInsetLeft(),
-        insets.getSystemWindowInsetTop(),
-        insets.getSystemWindowInsetRight(),
-        insets.getSystemWindowInsetBottom());
+  private static int[] legacyInsets(WindowInsets insets) {
+    return new int[] {
+      insets.getSystemWindowInsetLeft(),
+      insets.getSystemWindowInsetTop(),
+      insets.getSystemWindowInsetRight(),
+      insets.getSystemWindowInsetBottom()
+    };
   }
 
   public static void applyVisibility(View root, int viewId, int state) {
@@ -119,13 +210,12 @@ public final class SettingsViews {
   }
 
   public static void slide(View v, float toX, long durationMs, Runnable endAction) {
-    ViewPropertyAnimator anim =
-        v.animate()
-            .translationX(toX)
-            .setDuration(durationMs)
-            .setInterpolator(new DecelerateInterpolator());
-    if (endAction != null) anim.withEndAction(endAction);
-    anim.start();
+    v.animate()
+        .translationX(toX)
+        .setDuration(durationMs)
+        .setInterpolator(new DecelerateInterpolator())
+        .withEndAction(endAction)
+        .start();
   }
 
   public static void sectionHeader(Context ctx, LinearLayout parent, String text) {
@@ -135,7 +225,8 @@ public final class SettingsViews {
       if (header instanceof TextView) ((TextView) header).setText(text);
       header.setTag(TAG_SECTION_HEADER);
       parent.addView(header);
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to inflate section header: " + t);
     }
   }
 
@@ -146,7 +237,48 @@ public final class SettingsViews {
   static String searchTag(CharSequence title, CharSequence description) {
     String text = String.valueOf(title);
     if (description != null && description.length() > 0) text += " " + description;
-    return text.toLowerCase();
+    return text.toLowerCase(Locale.ROOT);
+  }
+
+  static Object switchToggleType(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchToggleType;
+  }
+
+  static Object switchRadioType(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchRadioType;
+  }
+
+  static Object switchSyncSuccess(Context ctx, LineVersion.Config cfg) {
+    ensureSwitchConstants(ctx, cfg);
+    return switchSyncSuccess;
+  }
+
+  private static void ensureSwitchConstants(Context ctx, LineVersion.Config cfg) {
+    if (switchToggleType != null && switchRadioType != null && switchSyncSuccess != null) return;
+    if (cfg == null || cfg.res.layoutCheckbox == 0) return;
+    try {
+      View probe = LayoutInflater.from(ctx).inflate(cfg.res.layoutCheckbox, null, false);
+      for (Method m : probe.getClass().getMethods()) {
+        if (m.getParameterCount() != 1) continue;
+        Class<?> p = m.getParameterTypes()[0];
+        if (!p.isEnum()) continue;
+        if (cfg.settings.methodSetItemType.equals(m.getName())) {
+          for (Object c : p.getEnumConstants()) {
+            String name = c.toString();
+            if ("TOGGLE".equals(name)) switchToggleType = c;
+            else if ("RADIO".equals(name)) switchRadioType = c;
+          }
+        } else if (cfg.settings.methodSetSyncStatus.equals(m.getName())) {
+          for (Object c : p.getEnumConstants()) {
+            if ("SUCCESS".equals(c.toString())) switchSyncSuccess = c;
+          }
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to resolve switch constants: " + t);
+    }
   }
 
   public static final class Row {
@@ -223,7 +355,8 @@ public final class SettingsViews {
         row.setTag(searchTag != null ? searchTag : SettingsViews.searchTag(title, description));
         parent.addView(row);
         return row;
-      } catch (Throwable ignored) {
+      } catch (Throwable t) {
+        Knot.log("Knot: Failed to build settings row: " + t);
         return null;
       }
     }

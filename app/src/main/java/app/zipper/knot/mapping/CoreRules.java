@@ -4,6 +4,10 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
@@ -20,7 +24,8 @@ final class CoreRules {
     CoreRules::services,
     CoreRules::chatActivity,
     CoreRules::message,
-    CoreRules::thrift
+    CoreRules::thrift,
+    CoreRules::commonDialog
   };
 
   private CoreRules() {}
@@ -115,5 +120,66 @@ final class CoreRules {
             "int",
             "java.lang.String",
             "java.lang.String");
+  }
+
+  private static void commonDialog(Finder f, LineVersion.Config c) {
+    c.commonDialog.builderClass =
+        f.classUsingIdIn(
+            Finder.packageOf(f.classUsing("LineDialogItem(labelResourceId=")),
+            "dimen",
+            "common_dialog_title_bottom_margin");
+    String builder = c.commonDialog.builderClass;
+
+    // create() shows the title before the message, and the positive button before the negative
+    List<String> shown =
+        Finder.reads(
+            f.methodData(
+                builder,
+                MethodMatcher.create().usingNumbers(f.id("id", "common_dialog_background"))),
+            builder);
+    Comparator<MethodData> byShown = Comparator.comparingInt(m -> shown.indexOf(textField(f, m)));
+    // From 26.17.0 R8 drops the String setters; only the resource id ones remain
+    List<MethodData> texts = new ArrayList<>();
+    for (MethodData m : f.declaredMethods(builder, sig("void", "int"))) {
+      String field = textField(f, m);
+      if (!field.isEmpty() && shown.contains(field)) texts.add(m);
+    }
+    if (texts.size() >= 2) {
+      c.commonDialog.fieldTitle = textField(f, Collections.min(texts, byShown));
+      c.commonDialog.fieldMessage = textField(f, Collections.max(texts, byShown));
+    } else if (texts.size() == 1) {
+      c.commonDialog.fieldMessage = textField(f, texts.get(0));
+    }
+    List<MethodData> buttons =
+        f.declaredMethods(
+            builder, sig("void", "int", "android.content.DialogInterface$OnClickListener"));
+    if (buttons.size() == 2) {
+      buttons.sort(byShown);
+      MethodData positive = buttons.get(0);
+      MethodData negative = buttons.get(1);
+      c.commonDialog.methodPositive = positive.getName();
+      c.commonDialog.fieldPositiveText = textField(f, positive);
+      c.commonDialog.fieldPositiveListener =
+          writtenField(f, positive, "android.content.DialogInterface$OnClickListener");
+      c.commonDialog.methodNegative = negative.getName();
+      c.commonDialog.fieldNegativeText = textField(f, negative);
+      c.commonDialog.fieldNegativeListener =
+          writtenField(f, negative, "android.content.DialogInterface$OnClickListener");
+    }
+
+    c.commonDialog.methodShow =
+        f.getter(builder, f.field(builder, FieldMatcher.create().type("android.content.Context")));
+  }
+
+  private static String textField(Finder f, MethodData setter) {
+    return writtenField(f, setter, "java.lang.CharSequence");
+  }
+
+  private static String writtenField(Finder f, MethodData setter, String type) {
+    String builder = setter.getClassName();
+    for (String field : Finder.writes(setter, builder)) {
+      if (f.fieldType(builder, field).equals(type)) return field;
+    }
+    return "";
   }
 }
