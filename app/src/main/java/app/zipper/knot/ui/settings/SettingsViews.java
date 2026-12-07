@@ -14,6 +14,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
@@ -67,41 +68,129 @@ public final class SettingsViews {
     win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
     win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
     win.setStatusBarColor(Color.TRANSPARENT);
+    win.setNavigationBarColor(Color.TRANSPARENT);
 
-    int visibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-    if (!LineTheme.isDark(ctx)) {
+    boolean lightBars = !LineTheme.isDark(ctx);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      win.setDecorFitsSystemWindows(false);
+      int lightMask =
+          WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+              | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      setBarAppearanceApi30(win, lightBars, lightMask);
+      win.getDecorView().post(() -> setBarAppearanceApi30(win, lightBars, lightMask));
+    } else {
+      applyBarAppearanceLegacy(win, lightBars);
+    }
+
+    win.getDecorView().setPadding(0, 0, 0, 0);
+    win.getDecorView().requestApplyInsets();
+  }
+
+  static void applyNavBarAppearance(Window win, boolean lightNavBar) {
+    if (win == null) return;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      setBarAppearanceApi30(win, lightNavBar, mask);
+      win.getDecorView().post(() -> setBarAppearanceApi30(win, lightNavBar, mask));
+    } else {
+      setNavBarAppearanceLegacy(win, lightNavBar);
+    }
+  }
+
+  private static void setBarAppearanceApi30(Window win, boolean light, int mask) {
+    WindowInsetsController controller = win.getInsetsController();
+    if (controller == null) controller = win.getDecorView().getWindowInsetsController();
+    if (controller == null) return;
+    controller.setSystemBarsAppearance(light ? mask : 0, mask);
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void setNavBarAppearanceLegacy(Window win, boolean lightNavBar) {
+    View decor = win.getDecorView();
+    int flags = decor.getSystemUiVisibility();
+    int flag = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    decor.setSystemUiVisibility(lightNavBar ? flags | flag : flags & ~flag);
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void applyBarAppearanceLegacy(Window win, boolean lightBars) {
+    int visibility =
+        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if (lightBars) {
       visibility |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
     }
     win.getDecorView().setSystemUiVisibility(visibility);
-    win.getDecorView().setPadding(0, 0, 0, 0);
-    win.getDecorView().requestApplyInsets();
   }
 
   public static void padForSystemBars(View target) {
     target.setOnApplyWindowInsetsListener(
         (v, insets) -> {
-          if (Build.VERSION.SDK_INT >= 30) {
-            padForApi30(v, insets);
-          } else {
-            padForLegacy(v, insets);
-          }
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(bars[0], bars[1], bars[2], bars[3]);
           return insets;
         });
+    requestApplyInsetsWhenAttached(target);
   }
 
-  private static void padForApi30(View target, WindowInsets insets) {
-    Insets bars =
-        insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-    target.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+  public static void padHorizontalForSystemBars(View target) {
+    target.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(bars[0], v.getPaddingTop(), bars[2], v.getPaddingBottom());
+          return insets;
+        });
+    requestApplyInsetsWhenAttached(target);
+  }
+
+  public static void padBottomForSystemBars(View target, int extraBottomPx) {
+    target.setPadding(
+        target.getPaddingLeft(),
+        target.getPaddingTop(),
+        target.getPaddingRight(),
+        extraBottomPx);
+    target.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int[] bars = extractSystemBarInsets(insets);
+          v.setPadding(
+              v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), bars[3] + extraBottomPx);
+          return insets;
+        });
+    requestApplyInsetsWhenAttached(target);
+  }
+
+  private static void requestApplyInsetsWhenAttached(View target) {
+    target.addOnAttachStateChangeListener(
+        new View.OnAttachStateChangeListener() {
+          @Override
+          public void onViewAttachedToWindow(View v) {
+            v.requestApplyInsets();
+          }
+
+          @Override
+          public void onViewDetachedFromWindow(View v) {}
+        });
+    if (target.isAttachedToWindow()) target.requestApplyInsets();
+  }
+
+  static int[] extractSystemBarInsets(WindowInsets insets) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      Insets bars =
+          insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+      return new int[] {bars.left, bars.top, bars.right, bars.bottom};
+    }
+    return legacyInsets(insets);
   }
 
   @SuppressWarnings("deprecation")
-  private static void padForLegacy(View target, WindowInsets insets) {
-    target.setPadding(
-        insets.getSystemWindowInsetLeft(),
-        insets.getSystemWindowInsetTop(),
-        insets.getSystemWindowInsetRight(),
-        insets.getSystemWindowInsetBottom());
+  private static int[] legacyInsets(WindowInsets insets) {
+    return new int[] {
+      insets.getSystemWindowInsetLeft(),
+      insets.getSystemWindowInsetTop(),
+      insets.getSystemWindowInsetRight(),
+      insets.getSystemWindowInsetBottom()
+    };
   }
 
   public static void applyVisibility(View root, int viewId, int state) {

@@ -202,7 +202,8 @@ final class SettingsBottomSheet {
     root.setPadding(0, 0, 0, baseBottomPad + navBarHeight(ctx));
     root.setOnApplyWindowInsetsListener(
         (v, insets) -> {
-          v.setPadding(0, 0, 0, baseBottomPad + bottomInset(insets));
+          int[] bars = SettingsViews.extractSystemBarInsets(insets);
+          v.setPadding(bars[0], 0, bars[2], baseBottomPad + bars[3]);
           return insets;
         });
 
@@ -295,6 +296,7 @@ final class SettingsBottomSheet {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.setDecorFitsSystemWindows(false);
       }
+      SettingsViews.applyNavBarAppearance(window, !LineTheme.isDark(ctx));
       if (!materialSheet) {
         window.setGravity(Gravity.BOTTOM);
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -342,7 +344,8 @@ final class SettingsBottomSheet {
       if (wm != null) {
         return wm.getCurrentWindowMetrics()
             .getWindowInsets()
-            .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+            .getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout())
             .bottom;
       }
     }
@@ -350,20 +353,15 @@ final class SettingsBottomSheet {
     return id != 0 ? ctx.getResources().getDimensionPixelSize(id) : 0;
   }
 
-  @SuppressWarnings("deprecation")
-  private static int bottomInset(WindowInsets insets) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      return insets.getInsets(WindowInsets.Type.systemBars()).bottom;
-    }
-    return insets.getSystemWindowInsetBottom();
-  }
-
   private static int windowHeight(Context ctx) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
       if (wm != null) {
         WindowMetrics metrics = wm.getCurrentWindowMetrics();
-        Insets bars = metrics.getWindowInsets().getInsets(WindowInsets.Type.statusBars());
+        Insets bars =
+            metrics
+                .getWindowInsets()
+                .getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout());
         return Math.max(0, metrics.getBounds().height() - bars.top);
       }
     }

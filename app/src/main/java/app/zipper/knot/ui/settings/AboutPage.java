@@ -62,7 +62,7 @@ public final class AboutPage {
     int bg = LineTheme.backgroundColor(ctx);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(bg);
-    root.setPadding(0, 0, 0, dp(ctx, 64));
+    SettingsViews.padBottomForSystemBars(root, dp(ctx, 24));
 
     root.addView(buildHero());
 

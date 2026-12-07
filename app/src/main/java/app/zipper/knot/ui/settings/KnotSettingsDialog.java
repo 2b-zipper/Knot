@@ -411,6 +411,7 @@ public final class KnotSettingsDialog {
     settingsRoot.addView(itemHost, new LinearLayout.LayoutParams(-1, -1));
 
     pageContainer = new FrameLayout(host);
+    SettingsViews.padHorizontalForSystemBars(pageContainer);
     pageContainer.addView(settingsRoot);
     listParent.addView(pageContainer, listIndex, listLp);
 

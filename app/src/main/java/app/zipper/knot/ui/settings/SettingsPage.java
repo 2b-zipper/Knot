@@ -113,7 +113,7 @@ public final class SettingsPage {
     int bgColor = LineTheme.backgroundColor(ctx);
     list.setOrientation(LinearLayout.VERTICAL);
     list.setBackgroundColor(bgColor);
-    list.setPadding(0, 0, 0, dp(ctx, 64));
+    SettingsViews.padBottomForSystemBars(list, dp(ctx, 24));
 
     if (category != null) {
       addCategoryItems(category);
