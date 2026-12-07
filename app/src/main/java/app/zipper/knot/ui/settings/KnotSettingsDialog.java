@@ -21,9 +21,7 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.RestartActivity;
 import app.zipper.knot.SettingsStore;
-import app.zipper.knot.hooks.FcmFixHook;
 import app.zipper.knot.hooks.PermanentHideChatHook;
-import app.zipper.knot.hooks.ReactionNotification;
 import app.zipper.knot.hooks.SettingsUIInjector;
 import app.zipper.knot.ui.DebugMenu;
 import app.zipper.knot.utils.ContributorProfiles;
@@ -246,34 +244,17 @@ public final class KnotSettingsDialog {
     sb.append("dir=").append(dirUri != null ? dirUri : "").append(';');
 
     for (KnotConfig.Item item : Main.options.items) {
-      if (isImmediateItem(item.key)) continue;
+      if (item.immediate) continue;
       boolean enabled = SettingsStore.get(item.key, item.enabled);
-      String val = effectiveValue(item);
+      String val = SettingsStore.getString(item.key, item.defaultValue);
       sb.append(item.key).append('=').append(enabled).append(':').append(val);
-      if ("custom_font_path".equals(item.key) || "custom_ringtone_path".equals(item.key)) {
+      if (item.fileBacked) {
         File f = val.isEmpty() ? null : new File(val);
         sb.append('@').append(f != null && f.isFile() ? f.lastModified() : 0L);
       }
       sb.append(';');
     }
     return sb.toString();
-  }
-
-  // Evaluated dynamically on each event, so changing them needs no restart
-  private static boolean isImmediateItem(String key) {
-    return "prevent_unsend_message".equals(key)
-        || "debug_menu".equals(key)
-        || "reaction_notification_target".equals(key);
-  }
-
-  private static String effectiveValue(KnotConfig.Item item) {
-    if ("fcm_fix_mode".equals(item.key)) {
-      return SettingsStore.getString(item.key, FcmFixHook.MODE_FIS);
-    }
-    if ("reaction_notification_target".equals(item.key)) {
-      return SettingsStore.getString(item.key, ReactionNotification.TARGET_ALL);
-    }
-    return SettingsStore.getString(item.key, item.value != null ? item.value : "");
   }
 
   // Knot's own views are rebuilt on demand, so a language switch needs no LINE restart

@@ -173,7 +173,7 @@ public final class SettingsPage {
   }
 
   private void addBackupSection() {
-    sectionHeader(ModuleResources.get(R.string.cat_backup));
+    sectionHeader(KnotConfig.Category.BACKUP.label());
 
     row()
         .title(ModuleResources.get(R.string.opt_backup_label))
@@ -193,7 +193,7 @@ public final class SettingsPage {
   }
 
   private void addOtherSection() {
-    sectionHeader(ModuleResources.get(R.string.cat_other));
+    sectionHeader(KnotConfig.Category.OTHER.label());
 
     row()
         .title(ModuleResources.get(R.string.opt_language_label))
@@ -282,41 +282,34 @@ public final class SettingsPage {
         if (item == group.items[0]) addGroupRow(group);
         return;
       }
-      switch (item.key) {
-        case "custom_font_path":
-          String fontName = SettingsFilePickers.currentFontName();
-          addFileRow(
-              item,
-              fontName,
-              styledFontName(item.value, fontName),
-              () -> SettingsFilePickers.openFontPicker(ctx),
-              () -> SettingsFilePickers.clearFont(ctx));
-          break;
-        case "custom_ringtone_path":
-          addFileRow(
-              item,
-              SettingsFilePickers.currentRingtoneName(),
-              () -> SettingsFilePickers.openRingtonePicker(ctx),
-              () -> SettingsFilePickers.clearRingtone(ctx));
-          break;
-        case "home_tab_type":
-          String homeType = SettingsStore.getString(item.key, "");
-          addPickerRow(
-              item,
-              homeType.isEmpty() ? ModuleResources.get(R.string.home_type_default) : homeType,
-              v -> openHomeTypePicker(item));
-          break;
-        case "fcm_fix_mode":
-          addPickerRow(item, fcmFixModeLabel(), v -> openFcmFixModePicker(item));
-          break;
-        case "reaction_notification_target":
-          addPickerRow(item, reactionTargetLabel(), v -> openReactionTargetPicker(item));
-          break;
-        case "fcm_force_registration":
-          addPickerRow(item, v -> forceFcmRegistration());
-          break;
-        default:
-          addToggleRow(item);
+      if (item == Main.options.customFontPath) {
+        String fontName = SettingsFilePickers.currentFontName();
+        addFileRow(
+            item,
+            fontName,
+            styledFontName(item.value, fontName),
+            () -> SettingsFilePickers.openFontPicker(ctx),
+            () -> SettingsFilePickers.clearFont(ctx));
+      } else if (item == Main.options.customRingtonePath) {
+        addFileRow(
+            item,
+            SettingsFilePickers.currentRingtoneName(),
+            () -> SettingsFilePickers.openRingtonePicker(ctx),
+            () -> SettingsFilePickers.clearRingtone(ctx));
+      } else if (item == Main.options.homeTabType) {
+        String homeType = SettingsStore.getString(item.key, item.defaultValue);
+        addPickerRow(
+            item,
+            homeType.isEmpty() ? ModuleResources.get(R.string.home_type_default) : homeType,
+            v -> openHomeTypePicker(item));
+      } else if (item == Main.options.fcmFixMode) {
+        addPickerRow(item, fcmFixModeLabel(), v -> openFcmFixModePicker(item));
+      } else if (item == Main.options.reactionNotificationTarget) {
+        addPickerRow(item, reactionTargetLabel(), v -> openReactionTargetPicker(item));
+      } else if (item == Main.options.fcmForceRegistration) {
+        addPickerRow(item, v -> forceFcmRegistration());
+      } else {
+        addToggleRow(item);
       }
     } catch (Throwable ignored) {
     }
@@ -336,7 +329,7 @@ public final class SettingsPage {
       CharSequence displayValue,
       Runnable pick,
       Runnable clear) {
-    boolean selected = new File(item.value).isFile();
+    boolean selected = item.value != null && !item.value.isEmpty() && new File(item.value).isFile();
     addPickerRow(
         item,
         selected ? displayValue : "",
@@ -557,7 +550,8 @@ public final class SettingsPage {
   }
 
   private static String fcmFixMode() {
-    return SettingsStore.getString("fcm_fix_mode", FcmFixHook.MODE_FIS);
+    KnotConfig.Item item = Main.options.fcmFixMode;
+    return SettingsStore.getString(item.key, item.defaultValue);
   }
 
   private static String fcmFixModeLabel() {
@@ -582,7 +576,8 @@ public final class SettingsPage {
   }
 
   private static String reactionTarget() {
-    return SettingsStore.getString("reaction_notification_target", ReactionNotification.TARGET_ALL);
+    KnotConfig.Item item = Main.options.reactionNotificationTarget;
+    return SettingsStore.getString(item.key, item.defaultValue);
   }
 
   private static String reactionTargetLabel() {
