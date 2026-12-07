@@ -96,6 +96,8 @@ final class RingtoneEditor {
       };
 
   static void show(Activity host, Uri uri, String name, Saver saver) {
+    RingtoneEditor current = active;
+    if (current != null && current.dialog.isShowing()) return;
     new RingtoneEditor(host, uri, saver).open(name);
   }
 
@@ -131,17 +133,19 @@ final class RingtoneEditor {
   private void open(String name) {
     active = this;
     title.setText(name);
+    Thread trackInfoLoader = new Thread(this::loadTrackInfo);
     Thread audioLoader = new Thread(this::loadAudio);
     dialog.setOnDismissListener(
         d -> {
           if (active == this) active = null;
           stopPreview();
+          trackInfoLoader.interrupt();
           audioLoader.interrupt();
           if (saveThread != null) saveThread.interrupt();
         });
     SettingsViews.applyFullScreenWindow(dialog, host);
     dialog.show();
-    new Thread(this::loadTrackInfo).start();
+    trackInfoLoader.start();
     audioLoader.start();
   }
 
@@ -326,6 +330,10 @@ final class RingtoneEditor {
   }
 
   private void showTrackInfo(TrackInfo info) {
+    if (!dialog.isShowing()) {
+      if (info.art != null) info.art.recycle();
+      return;
+    }
     if (!TextUtils.isEmpty(info.title)) title.setText(info.title);
     if (!TextUtils.isEmpty(info.artist)) {
       artist.setText(info.artist);

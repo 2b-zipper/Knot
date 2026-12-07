@@ -3,6 +3,7 @@ package app.zipper.knot.hooks;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.res.Resources;
 import android.view.View;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
@@ -33,6 +34,10 @@ public class SettingsButtonLongPress implements BaseHook {
   private static volatile Method localToWindow = null;
   private static volatile Method coordinatesSize = null;
   private static volatile Object positionCallback = null;
+
+  private volatile int settingsHeaderBtnId;
+  private volatile int settingsBtnId;
+  private volatile boolean idsResolved;
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -74,14 +79,9 @@ public class SettingsButtonLongPress implements BaseHook {
                 if (target == null) return result;
                 int id = target.getId();
                 if (id != View.NO_ID) {
-                  LineVersion.Config c = LineVersion.get();
-                  String entry = "";
-                  try {
-                    entry = target.getResources().getResourceEntryName(id);
-                  } catch (Throwable ignored) {
-                  }
-                  if (c.res.resSettingsHeaderBtn.equals(entry)
-                      || c.res.resSettingsBtn.equals(entry)) {
+                  resolveTargetIds(target);
+                  if ((settingsHeaderBtnId != 0 && id == settingsHeaderBtnId)
+                      || (settingsBtnId != 0 && id == settingsBtnId)) {
                     attachInteractionHandler(target);
                   }
                 }
@@ -89,6 +89,18 @@ public class SettingsButtonLongPress implements BaseHook {
               });
     } catch (Throwable ignored) {
     }
+  }
+
+  private void resolveTargetIds(View view) {
+    if (idsResolved) return;
+    LineVersion.Config c = LineVersion.get();
+    if (c == null || !"jp.naver.line.android".equals(view.getContext().getPackageName())) return;
+    Resources res = view.getResources();
+    if (res == null) return;
+    settingsHeaderBtnId =
+        res.getIdentifier(c.res.resSettingsHeaderBtn, "id", "jp.naver.line.android");
+    settingsBtnId = res.getIdentifier(c.res.resSettingsBtn, "id", "jp.naver.line.android");
+    idsResolved = true;
   }
 
   private void attachInteractionHandler(View root) {
