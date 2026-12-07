@@ -15,7 +15,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
@@ -24,18 +23,10 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.hooks.BackupRestoreHook;
-import app.zipper.knot.hooks.FcmFixHook;
-import app.zipper.knot.hooks.HomeTabTypeHook;
-import app.zipper.knot.hooks.ReactionNotification;
-import app.zipper.knot.mapping.Mappings;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public final class SettingsPage {
 
@@ -223,7 +214,7 @@ public final class SettingsPage {
         .description(ModuleResources.get(R.string.opt_backup_desc))
         .onClick(
             v -> {
-              if (!ensureStorageReady()) return;
+              if (!SettingsPickers.ensureStorageReady(ctx)) return;
               BackupRestoreHook.runBackup(ctx);
             })
         .add();
@@ -241,8 +232,8 @@ public final class SettingsPage {
     row()
         .title(ModuleResources.get(R.string.opt_language_label))
         .description(ModuleResources.get(R.string.opt_language_desc))
-        .value(languageLabel())
-        .onClick(v -> openLanguagePicker())
+        .value(SettingsPickers.languageLabel())
+        .onClick(v -> SettingsPickers.openLanguagePicker(ctx, dialog))
         .add();
 
     row()
@@ -256,7 +247,7 @@ public final class SettingsPage {
         .title(ModuleResources.get(R.string.opt_reset_mappings_label))
         .description(ModuleResources.get(R.string.opt_reset_mappings_desc))
         .noArrow()
-        .onClick(v -> confirmMappingReset())
+        .onClick(v -> SettingsPickers.confirmMappingReset(ctx, dialog))
         .add();
 
     row()
@@ -270,40 +261,8 @@ public final class SettingsPage {
         .description(ModuleResources.get(R.string.desc_reset_row))
         .titleColor(SettingsDialogs.dangerColor(ctx))
         .noArrow()
-        .onClick(v -> confirmReset())
+        .onClick(v -> SettingsPickers.confirmReset(dialog))
         .add();
-  }
-
-  private void confirmReset() {
-    SettingsDialogs.showConfirm(
-        dialog.dialogContext(),
-        ModuleResources.get(R.string.settings_reset),
-        ModuleResources.get(R.string.settings_reset_confirm),
-        ModuleResources.get(R.string.settings_reset_ok),
-        ModuleResources.get(R.string.settings_cancel),
-        true,
-        () -> {
-          SettingsStore.reset();
-          SettingsStore.load(Main.options);
-          ModuleResources.invalidate();
-          dialog.onConfigChanged();
-        },
-        null);
-  }
-
-  private void confirmMappingReset() {
-    SettingsDialogs.showConfirm(
-        dialog.dialogContext(),
-        ModuleResources.get(R.string.opt_reset_mappings_label),
-        ModuleResources.get(R.string.opt_reset_mappings_confirm),
-        ModuleResources.get(R.string.settings_reset_ok),
-        ModuleResources.get(R.string.settings_cancel),
-        true,
-        () -> {
-          Mappings.reset(ctx);
-          dialog.onMappingsReset();
-        },
-        null);
   }
 
   private void addCategoryItems(KnotConfig.Category category) {
@@ -340,17 +299,22 @@ public final class SettingsPage {
             () -> SettingsFilePickers.openRingtonePicker(ctx),
             () -> SettingsFilePickers.clearRingtone(ctx));
       } else if (item == Main.options.homeTabType) {
-        String homeType = SettingsStore.getString(item.key, item.defaultValue);
         addPickerRow(
             item,
-            homeType.isEmpty() ? ModuleResources.get(R.string.home_type_default) : homeType,
-            v -> openHomeTypePicker(item));
+            SettingsPickers.homeTabTypeLabel(item),
+            v -> SettingsPickers.openHomeTypePicker(ctx, dialog, item));
       } else if (item == Main.options.fcmFixMode) {
-        addPickerRow(item, fcmFixModeLabel(), v -> openFcmFixModePicker(item));
+        addPickerRow(
+            item,
+            SettingsPickers.fcmFixModeLabel(),
+            v -> SettingsPickers.openFcmFixModePicker(ctx, dialog, item));
       } else if (item == Main.options.reactionNotificationTarget) {
-        addPickerRow(item, reactionTargetLabel(), v -> openReactionTargetPicker(item));
+        addPickerRow(
+            item,
+            SettingsPickers.reactionTargetLabel(),
+            v -> SettingsPickers.openReactionTargetPicker(ctx, dialog, item));
       } else if (item == Main.options.fcmForceRegistration) {
-        addPickerRow(item, v -> forceFcmRegistration());
+        addPickerRow(item, v -> SettingsPickers.forceFcmRegistration(ctx));
       } else {
         addToggleRow(item);
       }
@@ -378,11 +342,12 @@ public final class SettingsPage {
         item,
         selected ? displayValue : "",
         v -> {
-          if (!ensureStorageReady()) return;
+          if (!SettingsPickers.ensureStorageReady(ctx)) return;
           if (!selected) {
             pick.run();
           } else {
-            openFileActions(fileName.isEmpty() ? item.label() : fileName, pick, clear);
+            SettingsPickers.openFileActions(
+                dialog, fileName.isEmpty() ? item.label() : fileName, pick, clear);
           }
         });
   }
@@ -408,18 +373,6 @@ public final class SettingsPage {
         name.length(),
         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     return span;
-  }
-
-  private void openFileActions(String title, Runnable pick, Runnable clear) {
-    String[] actions = {
-      ModuleResources.get(R.string.file_choose_other), ModuleResources.get(R.string.file_clear)
-    };
-    SettingsDialogs.showActions(
-        dialog.dialogContext(),
-        title,
-        actions,
-        new boolean[] {false, true},
-        which -> (which == 0 ? pick : clear).run());
   }
 
   private void addPickerRow(
@@ -498,7 +451,7 @@ public final class SettingsPage {
       Reflect.callMethod(row, cfg.settings.methodSetChecked, false);
       return;
     }
-    if (!ensureStorageReady()) {
+    if (!SettingsPickers.ensureStorageReady(ctx)) {
       Reflect.callMethod(
           row, cfg.settings.methodSetChecked, SettingsStore.get(item.key, item.enabled));
       return;
@@ -506,22 +459,11 @@ public final class SettingsPage {
     boolean newState = !SettingsStore.get(item.key, item.enabled);
     if (!saveItem(item.key, newState)) {
       Reflect.callMethod(row, cfg.settings.methodSetChecked, !newState);
-      toast(ModuleResources.get(R.string.settings_save_failed));
+      SettingsPickers.toast(ctx, ModuleResources.get(R.string.settings_save_failed));
       return;
     }
     Reflect.callMethod(row, cfg.settings.methodSetChecked, newState);
     dialog.onItemToggled();
-  }
-
-  private boolean ensureStorageReady() {
-    SettingsStore.StorageState state = SettingsStore.storageState();
-    if (state == SettingsStore.StorageState.READY) return true;
-    toast(
-        ModuleResources.get(
-            state == SettingsStore.StorageState.PERMISSION_LOST
-                ? R.string.desc_path_permission_lost
-                : R.string.settings_path_picker_hint));
-    return false;
   }
 
   private static boolean saveItem(String key, boolean enabled) {
@@ -531,153 +473,17 @@ public final class SettingsPage {
     return true;
   }
 
-  static boolean saveItem(String key, String value) {
-    if (!SettingsStore.save(key, value)) return false;
-    KnotConfig.Item registered = Main.options.find(key);
-    if (registered != null) registered.value = value;
-    return true;
-  }
-
-  private static boolean saveItems(Map<String, Object> updates) {
-    if (!SettingsStore.saveAll(updates)) return false;
-    for (Map.Entry<String, Object> entry : updates.entrySet()) {
-      KnotConfig.Item registered = Main.options.find(entry.getKey());
-      if (registered == null) continue;
-      Object val = entry.getValue();
-      if (val instanceof Boolean) registered.enabled = (Boolean) val;
-      else if (val instanceof String) registered.value = (String) val;
-    }
-    return true;
-  }
-
-  private void forceFcmRegistration() {
-    toast(
-        FcmFixHook.requestFcmTokenRefresh(ctx.getClassLoader())
-            ? ModuleResources.get(R.string.fcm_force_registration_started)
-            : ModuleResources.get(R.string.fcm_force_registration_failed));
-  }
-
-  private void toast(String message) {
-    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show();
-  }
-
-  private static String languageLabel() {
-    String tag = ModuleResources.language();
-    return tag.isEmpty()
-        ? ModuleResources.get(R.string.language_system)
-        : ModuleResources.displayName(tag);
-  }
-
-  private void openLanguagePicker() {
-    if (!ensureStorageReady()) return;
-    List<String> values = new ArrayList<>();
-    List<String> labels = new ArrayList<>();
-    values.add(ModuleResources.LANGUAGE_SYSTEM);
-    labels.add(ModuleResources.get(R.string.language_system));
-    for (String tag : ModuleResources.SUPPORTED_LANGUAGES) {
-      values.add(tag);
-      labels.add(ModuleResources.displayName(tag));
-    }
-
-    SettingsDialogs.showSingleChoice(
-        dialog.dialogContext(),
-        ModuleResources.get(R.string.opt_language_label),
-        labels.toArray(new String[0]),
-        Math.max(values.indexOf(ModuleResources.language()), 0),
-        which -> {
-          if (!ModuleResources.setLanguage(values.get(which))) {
-            toast(ModuleResources.get(R.string.settings_save_failed));
-            return;
-          }
-          dialog.onLanguageChanged();
-        });
-  }
-
-  private static String fcmFixMode() {
-    KnotConfig.Item item = Main.options.fcmFixMode;
-    return SettingsStore.getString(item.key, item.defaultValue);
-  }
-
-  private static String fcmFixModeLabel() {
-    return ModuleResources.get(
-        FcmFixHook.MODE_LEGY.equals(fcmFixMode())
-            ? R.string.fcm_fix_mode_legy
-            : R.string.fcm_fix_mode_fis);
-  }
-
-  private void openFcmFixModePicker(KnotConfig.Item item) {
-    if (!ensureStorageReady()) return;
-    List<String> values = new ArrayList<>();
-    values.add(FcmFixHook.MODE_LEGY);
-    values.add(FcmFixHook.MODE_FIS);
-
-    String[] labels = {
-      ModuleResources.get(R.string.fcm_fix_mode_legy),
-      ModuleResources.get(R.string.fcm_fix_mode_fis)
-    };
-
-    showChoicePicker(item, values, labels, fcmFixMode());
-  }
-
-  private static String reactionTarget() {
-    KnotConfig.Item item = Main.options.reactionNotificationTarget;
-    return SettingsStore.getString(item.key, item.defaultValue);
-  }
-
-  private static String reactionTargetLabel() {
-    return ModuleResources.get(
-        ReactionNotification.TARGET_OWN.equals(reactionTarget())
-            ? R.string.reaction_notif_target_own
-            : R.string.reaction_notif_target_all);
-  }
-
-  private void openReactionTargetPicker(KnotConfig.Item item) {
-    if (!ensureStorageReady()) return;
-    List<String> values = new ArrayList<>();
-    values.add(ReactionNotification.TARGET_ALL);
-    values.add(ReactionNotification.TARGET_OWN);
-
-    String[] labels = {
-      ModuleResources.get(R.string.reaction_notif_target_all),
-      ModuleResources.get(R.string.reaction_notif_target_own)
-    };
-
-    showChoicePicker(item, values, labels, reactionTarget());
-  }
-
-  private void openHomeTypePicker(KnotConfig.Item item) {
-    if (!ensureStorageReady()) return;
-    List<String> values = new ArrayList<>();
-    values.add("");
-    values.addAll(HomeTabTypeHook.availableHomeTypes(ctx.getClassLoader()));
-
-    String[] labels = values.toArray(new String[0]);
-    labels[0] = ModuleResources.get(R.string.home_type_default);
-
-    showChoicePicker(item, values, labels, SettingsStore.getString(item.key, ""));
-  }
-
   private void addGroupRow(KnotConfig.Group group) {
     String title = group.label();
     String desc = group.description();
     row()
         .title(title)
         .description(desc)
-        .value(groupSummary(group))
+        .value(SettingsPickers.groupSummary(group))
         .divider()
         .searchTag(groupSearchTag(group, title, desc))
-        .onClick(v -> openGroupPicker(group))
+        .onClick(v -> SettingsPickers.openGroupPicker(ctx, dialog, group))
         .add();
-  }
-
-  private static String groupSummary(KnotConfig.Group group) {
-    StringBuilder sb = new StringBuilder();
-    for (KnotConfig.Item item : group.items) {
-      if (!SettingsStore.get(item.key, item.enabled)) continue;
-      if (sb.length() > 0) sb.append(", ");
-      sb.append(item.label());
-    }
-    return sb.toString();
   }
 
   private static String groupSearchTag(KnotConfig.Group group, String title, String desc) {
@@ -687,52 +493,5 @@ public final class SettingsPage {
       sb.append(' ').append(item.label());
     }
     return sb.toString().toLowerCase(Locale.ROOT);
-  }
-
-  private void openGroupPicker(KnotConfig.Group group) {
-    if (!ensureStorageReady()) return;
-    KnotConfig.Item[] items = group.items;
-    String[] labels = new String[items.length];
-    boolean[] initial = new boolean[items.length];
-    for (int i = 0; i < items.length; i++) {
-      labels[i] = items[i].label();
-      initial[i] = SettingsStore.get(items[i].key, items[i].enabled);
-    }
-
-    SettingsDialogs.showMultiChoice(
-        dialog.dialogContext(),
-        group.label(),
-        labels,
-        initial,
-        selected -> {
-          Map<String, Object> updates = new LinkedHashMap<>();
-          for (int i = 0; i < items.length; i++) {
-            if (selected[i] != initial[i]) updates.put(items[i].key, selected[i]);
-          }
-          if (updates.isEmpty()) return;
-          if (!saveItems(updates)) {
-            toast(ModuleResources.get(R.string.settings_save_failed));
-            return;
-          }
-          dialog.onConfigChanged();
-        });
-  }
-
-  private void showChoicePicker(
-      KnotConfig.Item item, List<String> values, String[] labels, String current) {
-    SettingsDialogs.showSingleChoice(
-        dialog.dialogContext(),
-        item.label(),
-        labels,
-        Math.max(values.indexOf(current), 0),
-        which -> {
-          String selected = values.get(which);
-          if (selected.equals(current)) return;
-          if (!saveItem(item.key, selected)) {
-            toast(ModuleResources.get(R.string.settings_save_failed));
-            return;
-          }
-          dialog.onConfigChanged();
-        });
   }
 }
