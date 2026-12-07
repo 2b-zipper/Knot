@@ -3,7 +3,9 @@ package app.zipper.knot.hooks;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.Person;
+import android.app.RemoteInput;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,9 +20,12 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.utils.ModuleResources;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class StackMessageNotificationsHook implements BaseHook {
@@ -33,11 +38,14 @@ public class StackMessageNotificationsHook implements BaseHook {
   private static final String MESSAGE_EXTRAS_KEY = "extras";
   // LINE stores the message id in each MessagingStyle message's extras.
   private static final String LINE_MESSAGE_ID_KEY = "MESSAGE_ID";
+  private static final String KNOT_REPLY_ID_KEY = "knot.reply_id";
+  private static final String SELF_REPLY_ID_PREFIX = "knot_reply:";
   private static final String MEDIA_MESSAGE_ID_EXTRA = "knot.media_message_id";
   private static final String KNOT_REACTION_CHANNEL_ID = "knot_reaction";
   private static final int MAX_STACKED_LINES = 7;
   private static final int MAX_CACHE_KEYS = 32;
   private static final long MEDIA_HANDOFF_GRACE_MS = TimeUnit.SECONDS.toMillis(5);
+  private static final long DUPLICATE_REPLY_WINDOW_MS = 500L;
   private static final LinkedHashMap<NotificationKey, StackState> stackedLines =
       new LinkedHashMap<NotificationKey, StackState>(MAX_CACHE_KEYS, 0.75f, true) {
         @Override
@@ -45,6 +53,19 @@ public class StackMessageNotificationsHook implements BaseHook {
           return size() > MAX_CACHE_KEYS;
         }
       };
+  private static final LinkedHashMap<String, NotificationKey> chatIdToKey =
+      new LinkedHashMap<String, NotificationKey>(MAX_CACHE_KEYS * 2, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, NotificationKey> eldest) {
+          return size() > MAX_CACHE_KEYS * 2;
+        }
+      };
+  private static final Set<Intent> handledReplyIntents =
+      Collections.newSetFromMap(new WeakHashMap<>());
+  private static long selfReplySequence = 0L;
+  private static NotificationKey lastReplyKey = null;
+  private static CharSequence lastReplyText = null;
+  private static long lastReplyAtMs = 0L;
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -70,6 +91,19 @@ public class StackMessageNotificationsHook implements BaseHook {
                 if (stacked == notification) return chain.proceed();
                 return chain.proceed(new Object[] {tag, id, stacked});
               }
+            });
+
+    Knot.module
+        .hook(
+            Reflect.findMethodExact(RemoteInput.class, "getResultsFromIntent", Intent.class))
+        .intercept(
+            chain -> {
+              Object result = chain.proceed();
+              if (!config.stackMessageNotifications.enabled || !(result instanceof Bundle)) {
+                return result;
+              }
+              captureDirectReply((Intent) chain.getArg(0), (Bundle) result);
+              return result;
             });
 
     Knot.module
@@ -115,14 +149,17 @@ public class StackMessageNotificationsHook implements BaseHook {
     if (!hasText(messageId) || !hasText(text)) return notification;
 
     NotificationKey key = new NotificationKey(tag, id);
-    MessageLine incomingLine = incomingLine(extras, messageId, text);
-    List<MessageLine> lines = mergedLines(context, key, incomingLine);
+    String chatId = stringExtra(extras, notificationConfig.chatIdExtra);
+    if (hasText(chatId)) rememberChatKey(chatId, key);
+    List<MessageLine> incoming = incomingLines(extras, messageId, text);
+    List<MessageLine> lines = mergedLines(context, key, incoming);
     if (lines.size() <= 1) return notification;
 
     try {
       Notification.Builder builder = Notification.Builder.recoverBuilder(context, notification);
       builder.setContentText(text);
-      if (usesMessagingStyle(lines)) {
+      if (usesMessagingStyle(lines, extras)) {
+        builder.setRemoteInputHistory(null);
         builder.setStyle(messagingStyle(lines, extras));
       } else {
         builder.setStyle(inboxStyle(lines, extras));
@@ -152,15 +189,99 @@ public class StackMessageNotificationsHook implements BaseHook {
     return notification.extras != null;
   }
 
+  private static synchronized void rememberChatKey(String chatId, NotificationKey key) {
+    chatIdToKey.put(chatId, key);
+  }
+
+  private static void captureDirectReply(Intent intent, Bundle results) {
+    CharSequence replyText = firstReplyText(results);
+    if (!hasText(replyText)) return;
+
+    synchronized (StackMessageNotificationsHook.class) {
+      if (intent != null && !handledReplyIntents.add(intent)) return;
+      NotificationKey key = resolveReplyKey(intent);
+      if (key == null) return;
+
+      long now = SystemClock.elapsedRealtime();
+      if (key.equals(lastReplyKey)
+          && sameText(replyText, lastReplyText)
+          && now - lastReplyAtMs <= DUPLICATE_REPLY_WINDOW_MS) {
+        return;
+      }
+      lastReplyKey = key;
+      lastReplyText = replyText;
+      lastReplyAtMs = now;
+
+      recordDirectReplyLocked(Knot.currentApplication(), key, replyText, now);
+    }
+  }
+
+  private static CharSequence firstReplyText(Bundle results) {
+    for (String k : results.keySet()) {
+      CharSequence v = results.getCharSequence(k);
+      if (hasText(v)) return v;
+    }
+    return null;
+  }
+
+  private static NotificationKey resolveReplyKey(Intent intent) {
+    if (intent == null) return null;
+    LineVersion.Config version = LineVersion.get();
+    if (version != null) {
+      LineVersion.Config.Notification cfg = version.notification;
+      NotificationKey key = keyForChatId(intent.getStringExtra(cfg.accessServiceChatIdExtra));
+      if (key != null) return key;
+      key = keyForChatId(intent.getStringExtra(cfg.chatIdExtra));
+      if (key != null) return key;
+    }
+    Bundle extras = intent.getExtras();
+    if (extras != null) {
+      for (String k : extras.keySet()) {
+        Object val = extras.get(k);
+        if (val instanceof String) {
+          NotificationKey key = keyForChatId((String) val);
+          if (key != null) return key;
+        }
+      }
+    }
+    Uri data = intent.getData();
+    return data != null ? keyForChatId(data.getLastPathSegment()) : null;
+  }
+
+  private static NotificationKey keyForChatId(String chatId) {
+    return hasText(chatId) ? chatIdToKey.get(chatId) : null;
+  }
+
+  private static void recordDirectReplyLocked(
+      Context context, NotificationKey key, CharSequence replyText, long now) {
+    List<MessageLine> lines = new ArrayList<>();
+    StackState cachedState = stackedLines.get(key);
+    if (cachedState != null) {
+      for (MessageLine line : cachedState.lines) {
+        addLine(lines, line);
+      }
+    } else if (context != null) {
+      Notification active = findActiveNotification(context, key);
+      if (active != null && active.extras != null) {
+        seedLinesFromNotification(lines, active);
+      }
+    }
+
+    String replyId = SELF_REPLY_ID_PREFIX + (++selfReplySequence);
+    addLine(lines, MessageLine.selfReply(replyId, replyText, System.currentTimeMillis()));
+    trimLines(lines);
+    stackedLines.put(key, new StackState(new ArrayList<>(lines), now));
+  }
+
   private static synchronized List<MessageLine> mergedLines(
-      Context context, NotificationKey key, MessageLine incomingLine) {
+      Context context, NotificationKey key, List<MessageLine> incomingLines) {
     List<MessageLine> lines = new ArrayList<>();
     Notification active = findActiveNotification(context, key);
     StackState cachedState = stackedLines.get(key);
     long now = SystemClock.elapsedRealtime();
     boolean recentMediaHandoff =
         active == null
-            && incomingLine.hasData()
+            && anyIncomingHasData(incomingLines)
             && cachedState != null
             && now - cachedState.updatedAtMs <= MEDIA_HANDOFF_GRACE_MS;
     if (active == null && !recentMediaHandoff) {
@@ -175,24 +296,60 @@ public class StackMessageNotificationsHook implements BaseHook {
     }
 
     if (active != null && active.extras != null) {
-      addMessagingLines(lines, active.extras);
+      seedLinesFromNotification(lines, active);
+    }
 
-      CharSequence[] activeLines =
-          active.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-      if (activeLines != null) {
-        for (CharSequence line : activeLines) {
-          addLine(lines, new MessageLine(null, line, null, null, null, 0L));
-        }
+    for (MessageLine line : incomingLines) {
+      addLine(lines, line);
+    }
+
+    trimLines(lines);
+    stackedLines.put(key, new StackState(new ArrayList<>(lines), now));
+    return lines;
+  }
+
+  private static void seedLinesFromNotification(List<MessageLine> lines, Notification notification) {
+    Bundle extras = notification.extras;
+    addMessagingLines(lines, extras);
+
+    long fallbackTime = notification.when > 0 ? notification.when : System.currentTimeMillis();
+    addRemoteInputHistory(lines, extras, fallbackTime);
+
+    CharSequence[] activeLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+    if (activeLines != null) {
+      for (CharSequence line : activeLines) {
+        addLine(lines, new MessageLine(null, line, null, null, null, 0L, false));
       }
     }
 
-    addLine(lines, incomingLine);
+    if (lines.isEmpty()) {
+      CharSequence fallback = firstText(extras);
+      if (hasText(fallback)) {
+        addLine(
+            lines,
+            new MessageLine(
+                null,
+                messageLineText(extras, fallback),
+                null,
+                null,
+                conversationTitle(extras),
+                fallbackTime,
+                false));
+      }
+    }
+  }
 
+  private static boolean anyIncomingHasData(List<MessageLine> incomingLines) {
+    for (MessageLine line : incomingLines) {
+      if (line.hasData()) return true;
+    }
+    return false;
+  }
+
+  private static void trimLines(List<MessageLine> lines) {
     while (lines.size() > MAX_STACKED_LINES) {
       lines.remove(0);
     }
-    stackedLines.put(key, new StackState(new ArrayList<>(lines), now));
-    return lines;
   }
 
   private static Notification.MessagingStyle messagingStyle(
@@ -240,7 +397,7 @@ public class StackMessageNotificationsHook implements BaseHook {
       CharSequence mediaText = firstText(mediaSource.extras);
       if (!hasText(mediaText)) return null;
       MessageLine line =
-          incomingLine(mediaSource.extras, messageId, mediaText)
+          primaryIncomingLine(mediaSource.extras, messageId, mediaText)
               .withData(attachment.mimeType, attachment.uri);
       Notification.Builder builder = Notification.Builder.recoverBuilder(context, base);
       CharSequence currentText = firstText(base.extras);
@@ -280,18 +437,31 @@ public class StackMessageNotificationsHook implements BaseHook {
         if (key.id == id) keys.add(key);
       }
       for (NotificationKey key : keys) {
-        stackedLines.remove(key);
+        removeStackedKeyLocked(key);
       }
       return;
     }
     LineVersion.Config version = LineVersion.get();
     if (version != null && isLineMessageNotificationTag(version.notification, tag)) {
-      stackedLines.remove(new NotificationKey(tag, id));
+      removeStackedKeyLocked(new NotificationKey(tag, id));
     }
+  }
+
+  private static void removeStackedKeyLocked(NotificationKey key) {
+    stackedLines.remove(key);
+    if (key.equals(lastReplyKey)) clearLastReplyLocked();
   }
 
   private static synchronized void clearAllStacks() {
     stackedLines.clear();
+    chatIdToKey.clear();
+    clearLastReplyLocked();
+  }
+
+  private static void clearLastReplyLocked() {
+    lastReplyKey = null;
+    lastReplyText = null;
+    lastReplyAtMs = 0L;
   }
 
   private static Notification findActiveNotification(Context context, NotificationKey key) {
@@ -322,51 +492,101 @@ public class StackMessageNotificationsHook implements BaseHook {
         lines.set(i, next);
         return;
       }
-      if (!hasText(next.messageId)
-          && sameText(next.text, current.text)
-          && sameText(next.sender, current.sender)) {
-        return;
+      if (next.fromSelf && current.fromSelf && sameText(next.text, current.text)) {
+        if (!hasText(next.messageId)) return;
+        if (hasText(current.messageId) && current.messageId.startsWith(SELF_REPLY_ID_PREFIX)) {
+          lines.set(i, next);
+          return;
+        }
+      }
+      if (!next.fromSelf && !hasText(next.messageId) && !current.fromSelf) {
+        if (sameText(next.text, current.text) && sameText(next.sender, current.sender)) return;
       }
     }
     lines.add(next);
   }
 
-  private static MessageLine incomingLine(Bundle extras, String messageId, CharSequence text) {
-    MessageLine messagingLine = latestMessagingLine(extras, messageId);
-    if (messagingLine != null) return messagingLine;
+  private static MessageLine primaryIncomingLine(
+      Bundle extras, String messageId, CharSequence text) {
+    List<MessageLine> parsed = parseMessagingLines(extras, messageId);
+    for (int i = parsed.size() - 1; i >= 0; i--) {
+      if (!parsed.get(i).fromSelf) return parsed.get(i);
+    }
     return new MessageLine(
-        messageId, messageLineText(extras, text), null, null, null, System.currentTimeMillis());
+        messageId,
+        messageLineText(extras, text),
+        null,
+        null,
+        null,
+        System.currentTimeMillis(),
+        false);
+  }
+
+  private static List<MessageLine> incomingLines(
+      Bundle extras, String messageId, CharSequence text) {
+    List<MessageLine> lines = new ArrayList<>();
+    for (MessageLine line : parseMessagingLines(extras, messageId)) {
+      addLine(lines, line);
+    }
+
+    if (lines.isEmpty()) {
+      addLine(
+          lines,
+          new MessageLine(
+              messageId,
+              messageLineText(extras, text),
+              null,
+              null,
+              null,
+              System.currentTimeMillis(),
+              false));
+    }
+    addRemoteInputHistory(lines, extras, System.currentTimeMillis());
+    return lines;
+  }
+
+  private static void addRemoteInputHistory(
+      List<MessageLine> lines, Bundle extras, long fallbackTimeMs) {
+    CharSequence[] history = extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY);
+    if (history == null || history.length == 0) return;
+    // Android stores the newest direct reply at index 0.
+    for (int i = history.length - 1; i >= 0; i--) {
+      if (hasText(history[i])) {
+        addLine(lines, MessageLine.selfReply(null, history[i], fallbackTimeMs));
+      }
+    }
   }
 
   private static void addMessagingLines(List<MessageLine> lines, Bundle extras) {
-    Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-    if (messages == null) return;
-
-    CharSequence conversationTitle = conversationTitle(extras);
-    for (Parcelable message : messages) {
-      if (message instanceof Bundle) {
-        MessageLine line = messagingLine((Bundle) message, null, conversationTitle);
-        if (line != null) addLine(lines, line);
-      }
+    for (MessageLine line : parseMessagingLines(extras, null)) {
+      addLine(lines, line);
     }
   }
 
-  private static MessageLine latestMessagingLine(Bundle extras, String messageId) {
+  private static List<MessageLine> parseMessagingLines(Bundle extras, String fallbackMessageId) {
     Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-    if (messages == null) return null;
+    if (messages == null || messages.length == 0) return Collections.emptyList();
 
     CharSequence conversationTitle = conversationTitle(extras);
-    for (int i = messages.length - 1; i >= 0; i--) {
-      if (messages[i] instanceof Bundle) {
-        MessageLine line = messagingLine((Bundle) messages[i], messageId, conversationTitle);
-        if (line != null) return line;
-      }
+    List<MessageLine> parsed = new ArrayList<>(messages.length);
+    boolean hasMessageId = false;
+    int lastNonSelfIndex = -1;
+    for (Parcelable message : messages) {
+      if (!(message instanceof Bundle)) continue;
+      MessageLine line = messagingLine((Bundle) message, null, conversationTitle, extras);
+      if (line == null) continue;
+      if (hasText(line.messageId)) hasMessageId = true;
+      if (!line.fromSelf) lastNonSelfIndex = parsed.size();
+      parsed.add(line);
     }
-    return null;
+    if (!hasMessageId && hasText(fallbackMessageId) && lastNonSelfIndex >= 0) {
+      parsed.set(lastNonSelfIndex, parsed.get(lastNonSelfIndex).withMessageId(fallbackMessageId));
+    }
+    return parsed;
   }
 
   private static MessageLine messagingLine(
-      Bundle message, String messageId, CharSequence conversationTitle) {
+      Bundle message, String fallbackMessageId, CharSequence conversationTitle, Bundle rootExtras) {
     CharSequence text = message.getCharSequence(MESSAGE_TEXT_KEY);
     String dataMimeType = message.getString(MESSAGE_DATA_MIME_TYPE_KEY);
     Parcelable dataValue = message.getParcelable(MESSAGE_DATA_URI_KEY);
@@ -375,35 +595,63 @@ public class StackMessageNotificationsHook implements BaseHook {
 
     Parcelable senderPerson = message.getParcelable(MESSAGE_SENDER_PERSON_KEY);
     CharSequence sender = messageSender(message, senderPerson);
+    boolean fromSelf = isSelfMessage(rootExtras, senderPerson, sender);
     long timestamp = message.getLong(MESSAGE_TIME_KEY, System.currentTimeMillis());
-    if (!hasText(messageId)) {
-      messageId = stringExtra(message.getBundle(MESSAGE_EXTRAS_KEY), LINE_MESSAGE_ID_KEY);
-    }
+
+    Bundle msgExtras = message.getBundle(MESSAGE_EXTRAS_KEY);
+    String messageId = stringExtra(msgExtras, LINE_MESSAGE_ID_KEY);
+    if (!hasText(messageId)) messageId = stringExtra(msgExtras, KNOT_REPLY_ID_KEY);
+    if (!hasText(messageId) && !fromSelf) messageId = fallbackMessageId;
+
     return new MessageLine(
-        messageId, text, sender, senderPerson, conversationTitle, timestamp, dataMimeType, dataUri);
+        messageId,
+        text,
+        fromSelf ? null : sender,
+        fromSelf ? null : senderPerson,
+        conversationTitle,
+        timestamp,
+        dataMimeType,
+        dataUri,
+        fromSelf);
+  }
+
+  private static boolean isSelfMessage(
+      Bundle rootExtras, Parcelable senderPerson, CharSequence sender) {
+    if (senderPerson == null && !hasText(sender)) return true;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        && rootExtras != null
+        && senderPerson instanceof Person) {
+      Parcelable selfObj = rootExtras.getParcelable(Notification.EXTRA_MESSAGING_PERSON);
+      if (selfObj instanceof Person) {
+        Person self = (Person) selfObj;
+        Person candidate = (Person) senderPerson;
+        if (self.equals(candidate)) return true;
+        if (hasText(self.getKey()) && self.getKey().equals(candidate.getKey())) return true;
+      }
+    }
+    return false;
   }
 
   private static Notification.MessagingStyle.Message message(MessageLine line) {
-    Notification.MessagingStyle.Message message = null;
-    try {
-      Class<?> personClass = Class.forName("android.app.Person");
-      if (personClass.isInstance(line.senderPerson)) {
-        Object value =
-            Notification.MessagingStyle.Message.class
-                .getConstructor(CharSequence.class, long.class, personClass)
-                .newInstance(line.text, line.timestamp, line.senderPerson);
-        if (value instanceof Notification.MessagingStyle.Message) {
-          message = (Notification.MessagingStyle.Message) value;
-        }
-      }
-    } catch (Throwable ignored) {
-    }
-    if (message == null) {
-      message = new Notification.MessagingStyle.Message(line.text, line.timestamp, line.sender);
+    Notification.MessagingStyle.Message message;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && line.fromSelf) {
+      message = new Notification.MessagingStyle.Message(line.text, line.timestamp, (Person) null);
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && line.senderPerson instanceof Person) {
+      message =
+          new Notification.MessagingStyle.Message(
+              line.text, line.timestamp, (Person) line.senderPerson);
+    } else {
+      message =
+          new Notification.MessagingStyle.Message(
+              line.text, line.timestamp, line.fromSelf ? (CharSequence) null : line.sender);
     }
     if (line.hasData()) message.setData(line.dataMimeType, line.dataUri);
     if (hasText(line.messageId)) {
-      message.getExtras().putString(LINE_MESSAGE_ID_KEY, line.messageId);
+      String extraKey =
+          line.fromSelf || line.messageId.startsWith(SELF_REPLY_ID_PREFIX)
+              ? KNOT_REPLY_ID_KEY
+              : LINE_MESSAGE_ID_KEY;
+      message.getExtras().putString(extraKey, line.messageId);
     }
     return message;
   }
@@ -411,11 +659,8 @@ public class StackMessageNotificationsHook implements BaseHook {
   private static CharSequence messageSender(Bundle message, Parcelable senderPerson) {
     CharSequence sender = message.getCharSequence(MESSAGE_SENDER_KEY);
     if (hasText(sender)) return sender;
-    if (senderPerson == null) return null;
-    try {
-      Object name = senderPerson.getClass().getMethod("getName").invoke(senderPerson);
-      if (name instanceof CharSequence) return (CharSequence) name;
-    } catch (Throwable ignored) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && senderPerson instanceof Person) {
+      return ((Person) senderPerson).getName();
     }
     return null;
   }
@@ -458,7 +703,12 @@ public class StackMessageNotificationsHook implements BaseHook {
     return null;
   }
 
-  private static boolean usesMessagingStyle(List<MessageLine> lines) {
+  private static boolean usesMessagingStyle(List<MessageLine> lines, Bundle extras) {
+    if (extras != null
+        && (extras.containsKey(Notification.EXTRA_MESSAGES)
+            || extras.containsKey(Notification.EXTRA_MESSAGING_PERSON))) {
+      return true;
+    }
     for (MessageLine line : lines) {
       if (hasText(line.sender) || line.senderPerson != null || line.hasData()) return true;
     }
@@ -540,6 +790,7 @@ public class StackMessageNotificationsHook implements BaseHook {
     final long timestamp;
     final String dataMimeType;
     final Uri dataUri;
+    final boolean fromSelf;
 
     MessageLine(
         String messageId,
@@ -547,8 +798,18 @@ public class StackMessageNotificationsHook implements BaseHook {
         CharSequence sender,
         Parcelable senderPerson,
         CharSequence conversationTitle,
-        long timestamp) {
-      this(messageId, text, sender, senderPerson, conversationTitle, timestamp, null, null);
+        long timestamp,
+        boolean fromSelf) {
+      this(
+          messageId,
+          text,
+          sender,
+          senderPerson,
+          conversationTitle,
+          timestamp,
+          null,
+          null,
+          fromSelf);
     }
 
     MessageLine(
@@ -559,7 +820,8 @@ public class StackMessageNotificationsHook implements BaseHook {
         CharSequence conversationTitle,
         long timestamp,
         String dataMimeType,
-        Uri dataUri) {
+        Uri dataUri,
+        boolean fromSelf) {
       this.messageId = messageId;
       this.text = text;
       this.sender = sender;
@@ -568,11 +830,37 @@ public class StackMessageNotificationsHook implements BaseHook {
       this.timestamp = timestamp;
       this.dataMimeType = dataMimeType;
       this.dataUri = dataUri;
+      this.fromSelf = fromSelf;
+    }
+
+    static MessageLine selfReply(String messageId, CharSequence text, long timestamp) {
+      return new MessageLine(messageId, text, null, null, null, timestamp, true);
+    }
+
+    MessageLine withMessageId(String newMessageId) {
+      return new MessageLine(
+          newMessageId,
+          text,
+          sender,
+          senderPerson,
+          conversationTitle,
+          timestamp,
+          dataMimeType,
+          dataUri,
+          fromSelf);
     }
 
     MessageLine withData(String mimeType, Uri uri) {
       return new MessageLine(
-          messageId, text, sender, senderPerson, conversationTitle, timestamp, mimeType, uri);
+          messageId,
+          text,
+          sender,
+          senderPerson,
+          conversationTitle,
+          timestamp,
+          mimeType,
+          uri,
+          fromSelf);
     }
 
     boolean hasData() {
