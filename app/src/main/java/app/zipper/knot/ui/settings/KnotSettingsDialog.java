@@ -287,7 +287,7 @@ public final class KnotSettingsDialog {
           refreshNavHeader();
           String query = searchBar.query();
           int scrollY = currentPage != null ? currentPage.getScrollY() : 0;
-          boolean expanded = !query.isEmpty() && currentCategory == null;
+          boolean expanded = !query.trim().isEmpty() && currentCategory == null;
           showingSearchPage = expanded;
           View page = expanded ? buildSearchPage(host) : buildCategoryPage(host, currentCategory);
           if (expanded) searchPage = page;
@@ -421,7 +421,7 @@ public final class KnotSettingsDialog {
   private void applySearchQuery(String query) {
     if (itemHost == null) return;
 
-    if (query.isEmpty()) {
+    if (query.trim().isEmpty()) {
       if (showingSearchPage) {
         showingSearchPage = false;
         searchPage = null;

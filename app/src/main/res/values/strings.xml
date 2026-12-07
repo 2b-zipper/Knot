@@ -22,6 +22,7 @@
     <string name="settings_save_failed">Could not save setting.</string>
     <string name="settings_path_picker_hint">Select a storage location</string>
     <string name="settings_search_hint">Search settings…</string>
+    <string name="settings_search_empty">No matching settings</string>
 
     <!-- Categories -->
     <string name="cat_privacy">Privacy</string>

@@ -19,6 +19,7 @@
     <string name="settings_save_failed">設定を保存できませんでした。</string>
     <string name="settings_path_picker_hint">保存先を選択してください</string>
     <string name="settings_search_hint">設定を検索...</string>
+    <string name="settings_search_empty">一致する設定がありません</string>
     <!-- Categories -->
     <string name="cat_privacy">プライバシー</string>
     <string name="cat_chat">トーク</string>

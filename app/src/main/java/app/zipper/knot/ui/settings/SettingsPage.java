@@ -3,18 +3,20 @@ package app.zipper.knot.ui.settings;
 import static app.zipper.knot.ui.settings.SettingsViews.dp;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.MetricAffectingSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
+import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.Main;
@@ -32,9 +34,12 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class SettingsPage {
+
+  private static final String TAG_EMPTY_STATE = "search_empty_state";
 
   private static final KnotConfig.Category[] DISPLAY_CATEGORIES = {
     KnotConfig.Category.PRIVACY,
@@ -73,13 +78,22 @@ public final class SettingsPage {
     }
     if (list == null) return;
 
-    boolean isSearching = !query.isEmpty();
+    String trimmed = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    String[] tokens = trimmed.isEmpty() ? null : trimmed.split("\\s+");
+    boolean isSearching = tokens != null;
     View lastHeader = null;
+    View emptyView = null;
     int itemsInCurrentSection = 0;
+    int totalMatches = 0;
 
     for (int i = 0; i < list.getChildCount(); i++) {
       View child = list.getChildAt(i);
       Object tag = child.getTag();
+
+      if (TAG_EMPTY_STATE.equals(tag)) {
+        emptyView = child;
+        continue;
+      }
 
       if (SettingsViews.TAG_SECTION_HEADER.equals(tag)) {
         if (lastHeader != null) {
@@ -97,9 +111,12 @@ public final class SettingsPage {
       }
 
       if (tag instanceof String) {
-        boolean matches = ((String) tag).contains(query);
+        boolean matches = matchesAll((String) tag, tokens);
         child.setVisibility(matches ? View.VISIBLE : View.GONE);
-        if (matches) itemsInCurrentSection++;
+        if (matches) {
+          itemsInCurrentSection++;
+          totalMatches++;
+        }
       }
     }
 
@@ -107,6 +124,16 @@ public final class SettingsPage {
       lastHeader.setVisibility(
           itemsInCurrentSection > 0 || !isSearching ? View.VISIBLE : View.GONE);
     }
+    if (emptyView != null) {
+      emptyView.setVisibility(isSearching && totalMatches == 0 ? View.VISIBLE : View.GONE);
+    }
+  }
+
+  private static boolean matchesAll(String text, String[] tokens) {
+    for (String token : tokens) {
+      if (!text.contains(token)) return false;
+    }
+    return true;
   }
 
   private View render(KnotConfig.Category category, boolean expandAll) {
@@ -136,10 +163,24 @@ public final class SettingsPage {
       addOtherSection();
     }
 
+    list.addView(buildEmptySearchView());
+
     ScrollView scroller = new ScrollView(ctx);
     scroller.setBackgroundColor(bgColor);
     scroller.addView(list);
     return scroller;
+  }
+
+  private TextView buildEmptySearchView() {
+    TextView empty = new TextView(ctx);
+    empty.setTag(TAG_EMPTY_STATE);
+    empty.setText(ModuleResources.get(R.string.settings_search_empty));
+    empty.setTextColor(LineTheme.secondaryTextColor(ctx));
+    empty.setTextSize(14);
+    empty.setGravity(Gravity.CENTER);
+    empty.setPadding(dp(ctx, 24), dp(ctx, 48), dp(ctx, 24), dp(ctx, 48));
+    empty.setVisibility(View.GONE);
+    return empty;
   }
 
   private SettingsViews.Row row() {
@@ -166,7 +207,9 @@ public final class SettingsPage {
                 : activePath)
         .description(description)
         .titleColor(
-            state == SettingsStore.StorageState.READY ? LineTheme.accentGreen(ctx) : Color.RED)
+            state == SettingsStore.StorageState.READY
+                ? LineTheme.accentGreen(ctx)
+                : SettingsDialogs.dangerColor(ctx))
         .searchTag(SettingsViews.searchTag(ModuleResources.get(R.string.cat_storage), description))
         .onClick(v -> SettingsFilePickers.openFolderPicker(ctx))
         .add();
@@ -225,7 +268,7 @@ public final class SettingsPage {
     row()
         .title(ModuleResources.get(R.string.settings_reset))
         .description(ModuleResources.get(R.string.desc_reset_row))
-        .titleColor(Color.RED)
+        .titleColor(SettingsDialogs.dangerColor(ctx))
         .noArrow()
         .onClick(v -> confirmReset())
         .add();
@@ -311,7 +354,8 @@ public final class SettingsPage {
       } else {
         addToggleRow(item);
       }
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to build settings row for " + item.key + ": " + t);
     }
   }
 
@@ -642,7 +686,7 @@ public final class SettingsPage {
     for (KnotConfig.Item item : group.items) {
       sb.append(' ').append(item.label());
     }
-    return sb.toString().toLowerCase();
+    return sb.toString().toLowerCase(Locale.ROOT);
   }
 
   private void openGroupPicker(KnotConfig.Group group) {

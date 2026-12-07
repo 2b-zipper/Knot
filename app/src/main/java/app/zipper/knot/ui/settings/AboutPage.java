@@ -17,6 +17,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import app.zipper.knot.BuildConfig;
+import app.zipper.knot.Knot;
+import app.zipper.knot.MainActivity;
 import app.zipper.knot.R;
 import app.zipper.knot.utils.ContributorProfiles;
 import app.zipper.knot.utils.LineTheme;
@@ -26,10 +28,6 @@ import java.util.List;
 
 public final class AboutPage {
 
-  private static final String REPO_URL = "https://github.com/2b-zipper/Knot";
-  private static final String LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
-  private static final String CROWDIN_URL = "https://crowdin.com/project/knot";
-  private static final String KOFI_URL = "https://ko-fi.com/2ipper";
   private static final String[][] CONTRIBUTOR_SECTIONS = {
     {"2b-zipper", "Nich87"}, {"atuy1219", "nmu-nyasan"},
   };
@@ -144,22 +142,22 @@ public final class AboutPage {
     SettingsViews.row(ctx, root)
         .icon(ModuleResources.drawable("ic_link_github"))
         .title(ModuleResources.get(R.string.about_link_repo))
-        .onClick(v -> openUrl(REPO_URL))
+        .onClick(v -> openUrl(MainActivity.REPO_URL))
         .add();
     SettingsViews.row(ctx, root)
         .icon(ModuleResources.drawable("ic_link_crowdin"))
         .title(ModuleResources.get(R.string.about_link_translate))
-        .onClick(v -> openUrl(CROWDIN_URL))
+        .onClick(v -> openUrl(MainActivity.CROWDIN_URL))
         .add();
     SettingsViews.row(ctx, root)
         .icon(ModuleResources.drawable("ic_link_kofi"))
         .title(ModuleResources.get(R.string.about_link_support))
-        .onClick(v -> openUrl(KOFI_URL))
+        .onClick(v -> openUrl(MainActivity.KOFI_URL))
         .add();
     SettingsViews.row(ctx, root)
         .icon(ModuleResources.drawable("ic_link_license"))
         .title(ModuleResources.get(R.string.about_link_license))
-        .onClick(v -> openUrl(LICENSE_URL))
+        .onClick(v -> openUrl(MainActivity.LICENSE_URL))
         .add();
   }
 
@@ -182,7 +180,8 @@ public final class AboutPage {
       root.addView(wrapper);
       ContributorProfiles.loadAvatar(avatar, handle);
       ContributorProfiles.loadDisplayName(handle, name -> LineTheme.setRowTitle(row, name));
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to add contributor row for " + handle + ": " + t);
     }
   }
 
@@ -228,7 +227,8 @@ public final class AboutPage {
       Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       ctx.startActivity(intent);
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to open URL " + url + ": " + t);
     }
   }
 }

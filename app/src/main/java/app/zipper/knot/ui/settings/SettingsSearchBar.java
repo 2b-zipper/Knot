@@ -21,6 +21,7 @@ import android.widget.RelativeLayout;
 import app.zipper.knot.R;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 final class SettingsSearchBar {
@@ -60,7 +61,7 @@ final class SettingsSearchBar {
 
           @Override
           public void onTextChanged(CharSequence s, int start, int before, int count) {
-            String query = s.toString().toLowerCase();
+            String query = s.toString().toLowerCase(Locale.ROOT);
             clearButton.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
             if (suppressQueryCallback) return;
             onQueryChanged.accept(query);
@@ -76,7 +77,7 @@ final class SettingsSearchBar {
   }
 
   String query() {
-    return input.getText().toString().toLowerCase();
+    return input.getText().toString().toLowerCase(Locale.ROOT);
   }
 
   void refreshHint() {
@@ -107,7 +108,7 @@ final class SettingsSearchBar {
     input.setSingleLine(true);
     input.setTextSize(14);
     input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-    input.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 40), dp(ctx, 8));
+    input.setPaddingRelative(dp(ctx, 16), dp(ctx, 8), dp(ctx, 40), dp(ctx, 8));
 
     GradientDrawable background = new GradientDrawable();
     background.setColor(LineTheme.fieldColor(ctx));
@@ -122,6 +123,7 @@ final class SettingsSearchBar {
 
   private static ImageView buildClearButton(Context ctx) {
     ImageView clearButton = new ImageView(ctx);
+    clearButton.setContentDescription(ModuleResources.get(R.string.common_close));
     clearButton.setImageDrawable(buildClearIcon(ctx));
     clearButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
     clearButton.setVisibility(View.GONE);
@@ -130,9 +132,9 @@ final class SettingsSearchBar {
     int padding = dp(ctx, 11);
     clearButton.setPadding(padding, padding, padding, padding);
     RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(size, size);
-    lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+    lp.addRule(RelativeLayout.ALIGN_PARENT_END);
     lp.addRule(RelativeLayout.CENTER_VERTICAL);
-    lp.rightMargin = dp(ctx, 6);
+    lp.setMarginEnd(dp(ctx, 6));
     clearButton.setLayoutParams(lp);
     return clearButton;
   }

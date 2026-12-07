@@ -20,17 +20,19 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.zipper.knot.Knot;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.lang.reflect.Method;
+import java.util.Locale;
 
 public final class SettingsViews {
 
   public static final String TAG_SECTION_HEADER = "section_header";
 
   private static final long PAGE_ANIM_MS = 250;
-  private static final long REPEAT_TAP_MS = 500;
+  private static final long REPEAT_TAP_MS = 250;
 
   private static long lastTapAt;
   private static volatile Object switchToggleType;
@@ -146,10 +148,7 @@ public final class SettingsViews {
 
   public static void padBottomForSystemBars(View target, int extraBottomPx) {
     target.setPadding(
-        target.getPaddingLeft(),
-        target.getPaddingTop(),
-        target.getPaddingRight(),
-        extraBottomPx);
+        target.getPaddingLeft(), target.getPaddingTop(), target.getPaddingRight(), extraBottomPx);
     target.setOnApplyWindowInsetsListener(
         (v, insets) -> {
           int[] bars = extractSystemBarInsets(insets);
@@ -226,7 +225,8 @@ public final class SettingsViews {
       if (header instanceof TextView) ((TextView) header).setText(text);
       header.setTag(TAG_SECTION_HEADER);
       parent.addView(header);
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to inflate section header: " + t);
     }
   }
 
@@ -237,7 +237,7 @@ public final class SettingsViews {
   static String searchTag(CharSequence title, CharSequence description) {
     String text = String.valueOf(title);
     if (description != null && description.length() > 0) text += " " + description;
-    return text.toLowerCase();
+    return text.toLowerCase(Locale.ROOT);
   }
 
   static Object switchToggleType(Context ctx, LineVersion.Config cfg) {
@@ -276,7 +276,8 @@ public final class SettingsViews {
           }
         }
       }
-    } catch (Throwable ignored) {
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to resolve switch constants: " + t);
     }
   }
 
@@ -354,7 +355,8 @@ public final class SettingsViews {
         row.setTag(searchTag != null ? searchTag : SettingsViews.searchTag(title, description));
         parent.addView(row);
         return row;
-      } catch (Throwable ignored) {
+      } catch (Throwable t) {
+        Knot.log("Knot: Failed to build settings row: " + t);
         return null;
       }
     }

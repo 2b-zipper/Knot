@@ -19,6 +19,7 @@
     <string name="settings_save_failed">無法儲存設定。</string>
     <string name="settings_path_picker_hint">請選擇儲存位置</string>
     <string name="settings_search_hint">搜尋設定…</string>
+    <string name="settings_search_empty">找不到相符的設定</string>
     <!-- Categories -->
     <string name="cat_privacy">隱私</string>
     <string name="cat_chat">聊天</string>
