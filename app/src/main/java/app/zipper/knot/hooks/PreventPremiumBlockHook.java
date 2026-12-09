@@ -37,6 +37,9 @@ public class PreventPremiumBlockHook implements BaseHook {
   private static final int NOTIFICATION_BASE_ID = 9000;
   private static final int ATTR_HIDDEN_FROM_LIST = 1024;
   private static final String PKG_LINE = "jp.naver.line.android";
+  private static final String FRIEND_TRACKING_ROUTE_CLASS =
+      "com.linecorp.line.mainchatdata.model.friendtracking.FriendTrackingRoute$ExternalUrlScheme";
+  private static final String EXTRA_FRIEND_TRACKING_ROUTE = "USER_PROFILE_FRIEND_TRACKING_ROUTE";
   private static final long RECENT_OP_TTL_MS = 120_000L;
   private static final int MAX_RECENT_OPS = 64;
 
@@ -450,33 +453,7 @@ public class PreventPremiumBlockHook implements BaseHook {
             NotificationManager.IMPORTANCE_DEFAULT));
 
     int notifId = NOTIFICATION_BASE_ID + (mid.hashCode() & 0x0FFFFFFF);
-    Intent intent = new Intent();
-    LineVersion.Config version = LineVersion.get();
-    try {
-      if (version == null
-          || isBlank(version.notification.chatHistoryRequestClass)
-          || isBlank(version.notification.chatHistoryActivityLaunchActivityClass)) {
-        throw new IllegalStateException("ChatHistory route unresolved");
-      }
-      ClassLoader cl = context.getClassLoader();
-      Class<?> reqCls = cl.loadClass(version.notification.chatHistoryRequestClass);
-      Object request = Reflect.newInstance(reqCls, mid, false);
-      intent.setClassName(PKG_LINE, version.notification.chatHistoryActivityLaunchActivityClass);
-      intent.putExtra("chatHistoryRequest", (Parcelable) request);
-    } catch (Throwable t) {
-      if (version != null && !isBlank(version.main.mainActivity)) {
-        intent.setClassName(PKG_LINE, version.main.mainActivity);
-        intent.putExtra("chatId", mid);
-      } else {
-        Intent launch = context.getPackageManager().getLaunchIntentForPackage(PKG_LINE);
-        if (launch != null) {
-          intent = launch;
-        } else {
-          intent.setPackage(PKG_LINE);
-        }
-      }
-    }
-    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    Intent intent = buildNotificationIntent(context, mid);
 
     PendingIntent pi =
         PendingIntent.getActivity(
@@ -511,5 +488,76 @@ public class PreventPremiumBlockHook implements BaseHook {
     }
 
     nm.notify(notifId, builder.build());
+  }
+
+  private static Intent buildNotificationIntent(Context context, String mid) {
+    LineVersion.Config version = LineVersion.get();
+    Intent intent = buildProfileIntent(context, version, mid);
+    if (intent == null) intent = buildChatIntent(context, version, mid);
+    if (intent == null) intent = buildFallbackIntent(context, version, mid);
+    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    return intent;
+  }
+
+  private static Intent buildProfileIntent(
+      Context context, LineVersion.Config version, String mid) {
+    if (version == null
+        || isBlank(version.profileTimestamps.activityClass)
+        || isBlank(version.profileTimestamps.midExtraKey)) {
+      return null;
+    }
+    try {
+      ClassLoader cl = context.getClassLoader();
+      Class<?> profileActivityCls = cl.loadClass(version.profileTimestamps.activityClass);
+      Parcelable trackingRoute = resolveFriendTrackingRoute(cl);
+      if (trackingRoute == null) return null;
+      Intent intent = new Intent(context, profileActivityCls);
+      intent.putExtra(version.profileTimestamps.midExtraKey, mid);
+      intent.putExtra(EXTRA_FRIEND_TRACKING_ROUTE, trackingRoute);
+      return intent;
+    } catch (Throwable ignored) {
+      return null;
+    }
+  }
+
+  private static Intent buildChatIntent(Context context, LineVersion.Config version, String mid) {
+    if (version == null
+        || isBlank(version.notification.chatHistoryRequestClass)
+        || isBlank(version.notification.chatHistoryActivityLaunchActivityClass)) {
+      return null;
+    }
+    try {
+      ClassLoader cl = context.getClassLoader();
+      Class<?> reqCls = cl.loadClass(version.notification.chatHistoryRequestClass);
+      Object request = Reflect.newInstance(reqCls, mid, false);
+      Intent intent = new Intent();
+      intent.setClassName(PKG_LINE, version.notification.chatHistoryActivityLaunchActivityClass);
+      intent.putExtra("chatHistoryRequest", (Parcelable) request);
+      return intent;
+    } catch (Throwable ignored) {
+      return null;
+    }
+  }
+
+  private static Intent buildFallbackIntent(
+      Context context, LineVersion.Config version, String mid) {
+    Intent intent = new Intent();
+    if (version != null && !isBlank(version.main.mainActivity)) {
+      intent.setClassName(PKG_LINE, version.main.mainActivity);
+      intent.putExtra("chatId", mid);
+      return intent;
+    }
+    Intent launch = context.getPackageManager().getLaunchIntentForPackage(PKG_LINE);
+    return launch != null ? launch : intent.setPackage(PKG_LINE);
+  }
+
+  private static Parcelable resolveFriendTrackingRoute(ClassLoader cl) {
+    try {
+      Class<?> cls = cl.loadClass(FRIEND_TRACKING_ROUTE_CLASS);
+      Object instance = cls.getField("INSTANCE").get(null);
+      return instance instanceof Parcelable ? (Parcelable) instance : null;
+    } catch (Throwable ignored) {
+      return null;
+    }
   }
 }
