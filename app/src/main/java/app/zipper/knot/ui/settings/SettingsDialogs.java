@@ -46,7 +46,15 @@ final class SettingsDialogs {
       Runnable onPositive,
       Runnable onNegative) {
     showConfirm(
-        ctx, title, message, positiveLabel, negativeLabel, destructive, onPositive, onNegative, null);
+        ctx,
+        title,
+        message,
+        positiveLabel,
+        negativeLabel,
+        destructive,
+        onPositive,
+        onNegative,
+        null);
   }
 
   static void showConfirm(

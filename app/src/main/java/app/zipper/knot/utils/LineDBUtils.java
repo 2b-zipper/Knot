@@ -834,4 +834,92 @@ public class LineDBUtils {
     }
     return results;
   }
+
+  public static boolean updateReadCountUpTo(String chatId, long targetServerId) {
+    if (chatId == null || chatId.isEmpty() || targetServerId <= 0) return false;
+    Context context = Knot.currentApplication();
+    if (context == null) return false;
+    File dbFile = context.getDatabasePath("naver_line");
+    if (!dbFile.exists()) return false;
+
+    try (SQLiteDatabase db =
+        SQLiteDatabase.openDatabase(
+            dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+      int messageCount;
+      int currentReadCount;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT message_count, read_message_count FROM chat WHERE chat_id = ? LIMIT 1",
+              new String[] {chatId})) {
+        if (!cursor.moveToFirst()) return false;
+        messageCount = cursor.getInt(0);
+        currentReadCount = cursor.getInt(1);
+      }
+      if (currentReadCount >= messageCount) return false;
+
+      String myMid = getMyMid();
+      boolean hasMid = myMid != null && !myMid.isEmpty();
+      String sql =
+          "SELECT COUNT(*) FROM chat_history WHERE chat_id = ? AND type = 1"
+              + " AND from_mid IS NOT NULL AND from_mid != ''"
+              + (hasMid ? " AND from_mid != ?" : "")
+              + " AND server_id IS NOT NULL AND server_id != ''"
+              + " AND CAST(server_id AS INTEGER) > ?";
+      String[] args =
+          hasMid
+              ? new String[] {chatId, myMid, String.valueOf(targetServerId)}
+              : new String[] {chatId, String.valueOf(targetServerId)};
+      int remainingUnread = 0;
+      try (Cursor cursor = db.rawQuery(sql, args)) {
+        if (cursor.moveToFirst()) remainingUnread = cursor.getInt(0);
+      }
+
+      int newReadCount =
+          Math.min(messageCount, Math.max(currentReadCount, messageCount - remainingUnread));
+      if (newReadCount <= currentReadCount) return false;
+
+      if (newReadCount >= messageCount) {
+        db.execSQL(
+            "UPDATE chat SET read_message_count = ?, latest_mentioned_position = 0,"
+                + " unread_type_and_count = NULL WHERE chat_id = ?",
+            new Object[] {newReadCount, chatId});
+      } else {
+        db.execSQL(
+            "UPDATE chat SET read_message_count = ? WHERE chat_id = ?",
+            new Object[] {newReadCount, chatId});
+      }
+      return true;
+    } catch (Throwable t) {
+      Knot.log("Knot: updateReadCountUpTo failed: " + t);
+      return false;
+    }
+  }
+
+  public static boolean isMessageAlreadyRead(String chatId, long targetServerId) {
+    if (chatId == null || chatId.isEmpty() || targetServerId <= 0) return false;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return false;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT read_up, message_count, read_message_count"
+                  + " FROM chat WHERE chat_id = ? LIMIT 1",
+              new String[] {chatId})) {
+        if (!cursor.moveToFirst()) return false;
+        String readUpStr = cursor.getString(0);
+        int messageCount = cursor.getInt(1);
+        int readCount = cursor.getInt(2);
+        if (readCount >= messageCount) return true;
+        if (readUpStr != null && !readUpStr.isEmpty()) {
+          try {
+            long readUp = Long.parseLong(readUpStr);
+            if (readUp > 0 && targetServerId <= readUp) return true;
+          } catch (NumberFormatException ignored) {
+          }
+        }
+        return false;
+      }
+    } catch (Throwable ignored) {
+      return false;
+    }
+  }
 }

@@ -7,6 +7,7 @@ import app.zipper.knot.LoadParam;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.LineDBUtils;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -25,7 +26,7 @@ public class ReadReceiptHandler implements BaseHook {
 
   private static volatile boolean isBulkReading = false;
   private static final Set<String> pendingManualReads = ConcurrentHashMap.newKeySet();
-  private static Object reactionReadManager;
+  private static Object readManager;
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -71,6 +72,54 @@ public class ReadReceiptHandler implements BaseHook {
   // Lets one read that the user explicitly asked Knot for pass read avoidance
   static void addPendingManualRead(String chatId) {
     pendingManualReads.add(chatId);
+  }
+
+  static void markReadUpTo(String chatId, long messageId) {
+    LineVersion.Config cfg = LineVersion.get();
+    if (cfg == null || cfg.readReceipt.readReceiptManagerClass.isEmpty()) return;
+    pendingManualReads.add(chatId);
+    new Thread(
+            () -> {
+              try {
+                Class<?> managerCls =
+                    Reflect.findClass(
+                        cfg.readReceipt.readReceiptManagerClass,
+                        Knot.currentApplication().getClassLoader());
+                Object manager = obtainReadManager(managerCls);
+                Reflect.callMethod(
+                    manager, cfg.readReceipt.methodSendReadReceipt, messageId, chatId, false);
+                if (LineDBUtils.updateReadCountUpTo(chatId, messageId)) {
+                  notifyChatListRefresh(manager);
+                }
+              } catch (Throwable t) {
+                Knot.log("Knot: mark read up to failed: " + t);
+              } finally {
+                pendingManualReads.remove(chatId);
+              }
+            },
+            "Knot-MarkReadUpTo")
+        .start();
+  }
+
+  private static void notifyChatListRefresh(Object manager) {
+    try {
+      String innerPrefix = manager.getClass().getName() + "$";
+      for (Field f : manager.getClass().getDeclaredFields()) {
+        // ReadReceiptManager holds both the top-level chat list refresh Runnable and an inner
+        // Runnable.
+        if (Runnable.class.isAssignableFrom(f.getType())
+            && !f.getType().getName().startsWith(innerPrefix)) {
+          f.setAccessible(true);
+          Object r = f.get(manager);
+          if (r instanceof Runnable) {
+            ((Runnable) r).run();
+            break;
+          }
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: notifyChatListRefresh failed: " + t);
+    }
   }
 
   private boolean recordingEnabled() {
@@ -237,7 +286,7 @@ public class ReadReceiptHandler implements BaseHook {
     if (chatId == null) return;
     pendingManualReads.add(chatId);
     try {
-      Object manager = obtainReactionReadManager(managerCls);
+      Object manager = obtainReadManager(managerCls);
       long target =
           (long) Reflect.callMethod(manager, cfg.readReceipt.methodResolveReadTarget, chatId);
       if (target != 0L) {
@@ -250,11 +299,11 @@ public class ReadReceiptHandler implements BaseHook {
     }
   }
 
-  private static synchronized Object obtainReactionReadManager(Class<?> managerCls) {
-    if (reactionReadManager == null) {
-      reactionReadManager = Reflect.newInstance(managerCls, Knot.currentApplication());
+  private static synchronized Object obtainReadManager(Class<?> managerCls) {
+    if (readManager == null) {
+      readManager = Reflect.newInstance(managerCls, Knot.currentApplication());
     }
-    return reactionReadManager;
+    return readManager;
   }
 
   private boolean shouldBlockReadReceipt() {

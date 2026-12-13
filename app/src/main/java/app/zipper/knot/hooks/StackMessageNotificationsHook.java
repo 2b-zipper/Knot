@@ -94,8 +94,7 @@ public class StackMessageNotificationsHook implements BaseHook {
             });
 
     Knot.module
-        .hook(
-            Reflect.findMethodExact(RemoteInput.class, "getResultsFromIntent", Intent.class))
+        .hook(Reflect.findMethodExact(RemoteInput.class, "getResultsFromIntent", Intent.class))
         .intercept(
             chain -> {
               Object result = chain.proceed();
@@ -308,7 +307,8 @@ public class StackMessageNotificationsHook implements BaseHook {
     return lines;
   }
 
-  private static void seedLinesFromNotification(List<MessageLine> lines, Notification notification) {
+  private static void seedLinesFromNotification(
+      List<MessageLine> lines, Notification notification) {
     Bundle extras = notification.extras;
     addMessagingLines(lines, extras);
 
@@ -636,7 +636,8 @@ public class StackMessageNotificationsHook implements BaseHook {
     Notification.MessagingStyle.Message message;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && line.fromSelf) {
       message = new Notification.MessagingStyle.Message(line.text, line.timestamp, (Person) null);
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && line.senderPerson instanceof Person) {
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        && line.senderPerson instanceof Person) {
       message =
           new Notification.MessagingStyle.Message(
               line.text, line.timestamp, (Person) line.senderPerson);

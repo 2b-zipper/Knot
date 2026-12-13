@@ -107,7 +107,11 @@
     <string name="opt_prevent_mark_as_read_label">プラスメニューに「既読を回避」を追加</string>
     <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読の回避をON/OFFできるようになります。ONにすると「送信後に既読」「リアクション後に既読」オプションも表示されます。</string>
     <string name="opt_record_read_history_label">既読履歴を記録</string>
-    <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンから確認できます。</string>
+    <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンや、自分のメッセージの長押しメニューから確認できます。</string>
+    <string name="opt_mark_read_up_to_label">メッセージ長押しメニューに「ここまで既読」を追加</string>
+    <string name="opt_mark_read_up_to_desc">未読メッセージの長押しメニューに「ここまで既読」を追加し、選択したメッセージまで既読にできるようにします。</string>
+    <string name="mark_read_up_to_title">ここまで既読</string>
+    <string name="mark_read_up_to_done">既読にしました</string>
     <string name="opt_enable_scroll_preview_label">スクロールプレビューを有効化</string>
     <string name="opt_enable_scroll_preview_desc">LINEラボから削除されたスクロールプレビュー機能を有効化します。※LINE 26.15.0以上のみ対応しています。</string>
     <string name="opt_classic_chat_list_menu_label">トークリストの長押しメニューを従来の表示にする</string>

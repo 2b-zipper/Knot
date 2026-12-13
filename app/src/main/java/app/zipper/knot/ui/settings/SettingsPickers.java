@@ -120,8 +120,7 @@ final class SettingsPickers {
             : R.string.fcm_fix_mode_fis);
   }
 
-  static void openFcmFixModePicker(
-      Context ctx, KnotSettingsDialog dialog, KnotConfig.Item item) {
+  static void openFcmFixModePicker(Context ctx, KnotSettingsDialog dialog, KnotConfig.Item item) {
     if (!ensureStorageReady(ctx)) return;
     List<String> values = new ArrayList<>();
     values.add(FcmFixHook.MODE_LEGY);
@@ -162,8 +161,7 @@ final class SettingsPickers {
     return homeType.isEmpty() ? ModuleResources.get(R.string.home_type_default) : homeType;
   }
 
-  static void openHomeTypePicker(
-      Context ctx, KnotSettingsDialog dialog, KnotConfig.Item item) {
+  static void openHomeTypePicker(Context ctx, KnotSettingsDialog dialog, KnotConfig.Item item) {
     if (!ensureStorageReady(ctx)) return;
     List<String> values = new ArrayList<>();
     values.add("");
