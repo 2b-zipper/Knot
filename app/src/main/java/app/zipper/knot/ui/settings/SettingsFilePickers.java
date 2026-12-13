@@ -73,7 +73,35 @@ public final class SettingsFilePickers {
   }
 
   public static void openFolderPicker(Context ctx) {
-    launchPicker(ctx, createFolderPickerIntent(), PICK_DIRECTORY_CODE);
+    showStorageChooser(
+        ctx,
+        () -> launchPicker(ctx, createFolderPickerIntent(), PICK_DIRECTORY_CODE),
+        KnotSettingsDialog::notifyConfigChanged);
+  }
+
+  /**
+   * Lets the user either pick a SAF folder or use the app's own folder. The latter works where the
+   * system folder picker cannot reach the storage in use (e.g. HyperOS dual-app user 999).
+   */
+  public static void showStorageChooser(Context ctx, Runnable pickFolder, Runnable onLocalApplied) {
+    SettingsDialogs.showActions(
+        ctx,
+        ModuleResources.get(R.string.storage_choice_title),
+        new String[] {
+          ModuleResources.get(R.string.storage_choice_pick),
+          ModuleResources.get(R.string.storage_choice_local)
+        },
+        null,
+        which -> {
+          if (which == 0) {
+            pickFolder.run();
+            return;
+          }
+          SettingsStore.useLocalStorage();
+          SettingsStore.load(Main.options);
+          ModuleResources.invalidate();
+          onLocalApplied.run();
+        });
   }
 
   public static Intent createFolderPickerIntent() {

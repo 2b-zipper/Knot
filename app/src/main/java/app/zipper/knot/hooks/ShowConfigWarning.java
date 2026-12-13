@@ -115,8 +115,12 @@ public class ShowConfigWarning implements BaseHook {
     label.setClickable(true);
     label.setOnClickListener(
         v ->
-            host.startActivityForResult(
-                SettingsFilePickers.createFolderPickerIntent(), BROWSE_DIR_REQUEST));
+            SettingsFilePickers.showStorageChooser(
+                host,
+                () ->
+                    host.startActivityForResult(
+                        SettingsFilePickers.createFolderPickerIntent(), BROWSE_DIR_REQUEST),
+                () -> updateBanner(host)));
 
     int statusH = 0, actionH = 0;
     try {

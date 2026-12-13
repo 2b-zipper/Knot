@@ -113,7 +113,11 @@ public final class BackupRestoreHook {
       String dirUriStr = SettingsStore.getSettingsDirUri();
       if (dirUriStr == null) return false;
 
-      DocumentFile root = DocumentFile.fromTreeUri(context, Uri.parse(dirUriStr));
+      Uri rootUri = Uri.parse(dirUriStr);
+      DocumentFile root =
+          "file".equals(rootUri.getScheme())
+              ? DocumentFile.fromFile(new File(rootUri.getPath()))
+              : DocumentFile.fromTreeUri(context, rootUri);
       if (root == null || !root.canWrite()) {
         Knot.log("Knot: BackupRestore: Cannot access backup directory: " + dirUriStr);
         return false;

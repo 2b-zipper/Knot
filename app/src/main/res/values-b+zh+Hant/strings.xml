@@ -18,6 +18,9 @@
     <string name="common_ok">確定</string>
     <string name="settings_save_failed">無法儲存設定。</string>
     <string name="settings_path_picker_hint">請選擇儲存位置</string>
+    <string name="storage_choice_title">儲存位置</string>
+    <string name="storage_choice_pick">選擇資料夾…</string>
+    <string name="storage_choice_local">使用應用程式專用資料夾（無需選擇器）</string>
     <string name="settings_search_hint">搜尋設定…</string>
     <string name="settings_search_empty">找不到相符的設定</string>
     <!-- Categories -->

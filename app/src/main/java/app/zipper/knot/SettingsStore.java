@@ -46,6 +46,10 @@ public class SettingsStore {
     READY
   }
 
+  // Pointer value meaning "plain files in the app's own external dir" instead of a SAF tree
+  private static final String LOCAL_POINTER = "local";
+  private static final String LOCAL_DIR_NAME = "knot_data";
+
   private static final String SETTINGS_FILE = "knot_settings.bin";
   private static final String UNSEND_HISTORY_FILE = "knot_unsend_history.bin";
   private static final String READ_HISTORY_FILE = "knot_read_history.bin";
@@ -137,6 +141,7 @@ public class SettingsStore {
   }
 
   private static boolean hasPersistedPermission(Context ctx, Uri tree) {
+    if (isLocalTree(tree)) return true;
     try {
       for (UriPermission perm : ctx.getContentResolver().getPersistedUriPermissions()) {
         if (tree.equals(perm.getUri()) && perm.isReadPermission() && perm.isWritePermission()) {
@@ -172,7 +177,7 @@ public class SettingsStore {
           try (FileWriter w = new FileWriter(pointerPath)) {
             w.write(uriString);
           }
-          cachedTreeUri = Uri.parse(uriString);
+          cachedTreeUri = LOCAL_POINTER.equals(uriString) ? localTreeUri() : Uri.parse(uriString);
           cachedDocUris.clear();
           docsListed = false;
           cachedSettingsJson = null;
@@ -741,8 +746,34 @@ public class SettingsStore {
 
   private static Uri readTreeUri() {
     String saved = readPointer();
+    if (LOCAL_POINTER.equals(saved)) return localTreeUri();
     if (saved == null || !saved.startsWith("content://")) return null;
     return Uri.parse(saved);
+  }
+
+  /**
+   * Stores settings as plain files in the app's own external files dir. This needs no folder
+   * picker, which cannot reach every storage (e.g. a HyperOS dual-app user), at the cost of the
+   * files being removed together with the app's data.
+   */
+  public static void useLocalStorage() {
+    setSettingsDir(LOCAL_POINTER);
+  }
+
+  public static boolean isLocalStorage() {
+    return isLocalTree(ensureTreeUri());
+  }
+
+  private static boolean isLocalTree(Uri uri) {
+    return uri != null && "file".equals(uri.getScheme());
+  }
+
+  private static Uri localTreeUri() {
+    String ptr = pointerPath;
+    if (ptr == null) return null;
+    File dir = new File(new File(ptr).getParentFile(), LOCAL_DIR_NAME);
+    dir.mkdirs();
+    return Uri.fromFile(dir);
   }
 
   private static Uri ensureTreeUri() {
@@ -759,6 +790,16 @@ public class SettingsStore {
   private static Uri getDocUri(Uri treeUri, String fileName, boolean createIfMissing)
       throws Throwable {
     if (treeUri == null || appContext == null) return null;
+
+    if (isLocalTree(treeUri)) {
+      File file = new File(treeUri.getPath(), fileName);
+      if (!file.exists()) {
+        if (!createIfMissing) return null;
+        file.getParentFile().mkdirs();
+        file.createNewFile();
+      }
+      return Uri.fromFile(file);
+    }
 
     boolean usesActiveTree = treeUri.equals(cachedTreeUri);
     Uri resolved;
@@ -983,6 +1024,7 @@ public class SettingsStore {
 
   private static String uriToDisplayPath(Uri uri) {
     if (uri == null) return null;
+    if (isLocalTree(uri)) return uri.getPath();
     try {
       String decoded = Uri.decode(uri.toString());
       if (decoded.contains("/tree/primary:")) {
