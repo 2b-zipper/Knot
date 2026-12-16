@@ -219,6 +219,30 @@ final class HeaderRules {
             sig("java.util.Set").addUsingField(FieldMatcher.create().name("POST_NOTIFICATION")));
     c.ads.entryBannerRepoClass = Finder.declaring(entryBannerTypes);
     c.ads.entryBannerTypesMethod = Finder.name(entryBannerTypes);
+
+    c.ads.squareAdPlatformEnumClass =
+        f.classUsing(ClassMatcher.create().superClass("java.lang.Enum"), "LAD", "GOOGLE", "NONE");
+    String squareAdScreenEnum =
+        f.classUsing(
+            ClassMatcher.create().superClass("java.lang.Enum"),
+            "BASE_CHAT",
+            "THREAD_CHAT",
+            "THREAD_HOME",
+            "NOTE_LIST",
+            "NOTE_END");
+    c.ads.squareAdPlatformClass =
+        f.classUsing(
+            ClassMatcher.create()
+                .addMethod(sig("java.lang.Enum", squareAdScreenEnum, "java.lang.String", null)),
+            "LAD",
+            "GOOGLE");
+    c.ads.squareAdPlatformMethod =
+        f.methodOf(
+            c.ads.squareAdPlatformClass,
+            "java.lang.Enum",
+            squareAdScreenEnum,
+            "java.lang.String",
+            null);
   }
 
   private static void agentI(Finder f, LineVersion.Config c) {

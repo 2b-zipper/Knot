@@ -8,6 +8,8 @@ import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.LoadParam;
 import app.zipper.knot.Reflect;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
@@ -28,6 +30,7 @@ public class RemoveAds implements BaseHook {
     hookAdRcDisabled(lpparam, cfg.ads.chatTabConfigClass, cfg.ads.chatTabAdEnabledMethod);
     hookKeyboardBanner(lpparam, cfg);
     hookEntryBanner(lpparam, cfg);
+    hookSquareAdDisabled(lpparam, cfg);
     hookGenericAddView();
   }
 
@@ -38,21 +41,21 @@ public class RemoveAds implements BaseHook {
           .hook(Reflect.findMethodExact(ladCls, "onAttachedToWindow"))
           .intercept(
               chain -> {
-                hideAdWrapper((View) chain.getThisObject());
+                View view = (View) chain.getThisObject();
+                // LyadAdView leaves WILL_NOT_DRAW set, which would bypass onDrawForeground
+                view.setWillNotDraw(false);
+                hideAdWrapper(view);
                 return chain.proceed();
               });
 
-      Knot.hookAll(
-          ladCls,
-          "setVisibility",
-          chain -> {
-            Object[] args = chain.getArgs().toArray();
-            if ((int) args[0] == View.VISIBLE) {
-              args[0] = View.GONE;
-              return chain.proceed(args);
-            }
-            return chain.proceed();
-          });
+      // Neither class overrides setVisibility; re-hide on draw if shown again
+      Knot.module
+          .hook(Reflect.findMethodExact(ladCls, "onDrawForeground", Canvas.class))
+          .intercept(
+              chain -> {
+                hideAdWrapper((View) chain.getThisObject());
+                return null;
+              });
     } catch (Throwable ignored) {
     }
   }
@@ -110,16 +113,40 @@ public class RemoveAds implements BaseHook {
     }
   }
 
+  // Suspend function; returning NONE skips all OpenChat ad slots
+  private void hookSquareAdDisabled(LoadParam lpparam, LineVersion.Config cfg) {
+    if (cfg.ads.squareAdPlatformEnumClass.isEmpty()
+        || cfg.ads.squareAdPlatformClass.isEmpty()
+        || cfg.ads.squareAdPlatformMethod.isEmpty()) {
+      return;
+    }
+    try {
+      Class<?> enumCls = lpparam.classLoader.loadClass(cfg.ads.squareAdPlatformEnumClass);
+      Object none = Reflect.getStaticObjectField(enumCls, "NONE");
+      for (Method m :
+          Reflect.findMethodsByName(
+              cfg.ads.squareAdPlatformClass, lpparam.classLoader, cfg.ads.squareAdPlatformMethod)) {
+        if (m.getParameterCount() == 3
+            && !Modifier.isStatic(m.getModifiers())
+            && Enum.class.isAssignableFrom(m.getReturnType())) {
+          Knot.module.hook(m).intercept(chain -> none);
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: RemoveAds square ad platform hook failed: " + t);
+    }
+  }
+
   private void hookGenericAddView() {
     Knot.module
         .hook(
             Reflect.findMethodExact(
-                ViewGroup.class, "addView", View.class, ViewGroup.LayoutParams.class))
+                ViewGroup.class, "addView", View.class, int.class, ViewGroup.LayoutParams.class))
         .intercept(
             chain -> {
               Object result = chain.proceed();
               View view = (View) chain.getArg(0);
-              if (isAdComponent(view.getClass().getName())) hideAdWrapper(view);
+              if (view != null && isAdComponent(view.getClass().getName())) hideAdWrapper(view);
               return result;
             });
   }

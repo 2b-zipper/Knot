@@ -544,6 +544,9 @@ public class LineVersion {
       public String keyboardBannerListParam = "";
       public String entryBannerRepoClass = "";
       public String entryBannerTypesMethod = "";
+      public String squareAdPlatformEnumClass = "";
+      public String squareAdPlatformClass = "";
+      public String squareAdPlatformMethod = "";
     }
 
     public static class Home {
