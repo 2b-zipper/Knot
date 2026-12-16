@@ -5,8 +5,12 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.util.DisplayMetrics;
 import app.zipper.knot.Knot;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -38,10 +42,34 @@ public final class MappingHarness {
 
   public static void main(String[] args) {
     try {
+      if (args.length == 0
+          || "-h".equals(args[0])
+          || "--help".equals(args[0])
+          || "help".equals(args[0])) {
+        printUsage();
+        return;
+      }
+      if (args.length < 2) {
+        System.out.println("Missing <apk> argument.");
+        printUsage();
+        return;
+      }
       run(args[0], args[1], Arrays.copyOfRange(args, 2, args.length));
     } catch (Throwable t) {
       t.printStackTrace(System.out);
     }
+  }
+
+  private static void printUsage() {
+    System.out.println("Usage: MappingHarness <mode> <apk> [args...]");
+    System.out.println("  resolve <apk1> [apk2 ...]");
+    System.out.println("  describe <apk> <className> [...]");
+    System.out.println("  users <apk> <id|num|string|impl|anno> <what>");
+    System.out.println("  match <apk> <json|@jsonFile>");
+    System.out.println("  refs <apk> <typeName> [...]");
+    System.out.println("  readers <apk> <fieldDescriptor> [...]");
+    System.out.println("  pkganchors <apk> <packagesFile> <outJsonFile>");
+    System.out.println("Properties: -Dknot.checkLocal=true  -Dknot.threads=<N>");
   }
 
   private static void run(String mode, String apk, String[] args) throws Exception {
@@ -54,34 +82,70 @@ public final class MappingHarness {
     try (DexKitBridge bridge = DexKitBridge.create(apk)) {
       switch (mode) {
         case "describe":
+          if (args.length < 1) {
+            System.out.println("Usage: describe <apk> <className> [...]");
+            return;
+          }
           for (String name : args) describe(bridge, name);
           break;
         case "users":
+          if (args.length < 2) {
+            System.out.println("Usage: users <apk> <id|num|string|impl|anno> <what>");
+            return;
+          }
           for (String user : users(bridge, apk, args[0], args[1])) System.out.println(user);
           break;
         case "match":
-          JSONObject spec = new JSONObject(args[0]);
+          if (args.length < 1) {
+            System.out.println("Usage: match <apk> <json|@jsonFile>");
+            return;
+          }
+          JSONObject spec = new JSONObject(readJsonArg(args[0]));
           FindClass query = FindClass.create().matcher(matcher(spec));
           if (spec.has("pkg")) query.searchPackages(spec.getString("pkg"));
           for (ClassData c : bridge.findClass(query)) System.out.println(c.getName());
           break;
         case "refs":
+          if (args.length < 1) {
+            System.out.println("Usage: refs <apk> <typeName> [...]");
+            return;
+          }
           for (String type : args) refs(bridge, type);
           break;
         case "readers":
+          if (args.length < 1) {
+            System.out.println("Usage: readers <apk> <fieldDescriptor> [...]");
+            return;
+          }
           for (String field : args) {
             FieldData fd = bridge.getFieldData(field);
             System.out.println(field + " -> " + (fd == null ? "no field" : fd.getReaders()));
           }
           break;
         case "pkganchors":
+          if (args.length < 2) {
+            System.out.println("Usage: pkganchors <apk> <packagesFile> <outJsonFile>");
+            return;
+          }
           try (Writer out = new FileWriter(args[1])) {
             MappingPackageAnchors.run(bridge, args[0], out);
           }
           break;
         default:
-          throw new IllegalArgumentException(mode);
+          System.out.println("Unknown mode: " + mode);
+          printUsage();
       }
+    }
+  }
+
+  private static String readJsonArg(String arg) throws IOException {
+    if (!arg.startsWith("@")) return arg;
+    try (FileInputStream in = new FileInputStream(arg.substring(1));
+        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      byte[] buf = new byte[4096];
+      int n;
+      while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+      return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
   }
 
@@ -98,10 +162,28 @@ public final class MappingHarness {
     }
     long ms = (System.nanoTime() - start) / 1_000_000;
     for (String line : Knot.recentLogs()) System.out.println("# " + line);
-    for (Map.Entry<String, Object> e : ConfigKeys.read(result.config).entrySet()) {
-      System.out.println(e.getKey() + "\t" + e.getValue());
+    Map<String, Object> entries = ConfigKeys.read(result.config);
+    List<String> unresolved = new ArrayList<>();
+    for (Map.Entry<String, Object> e : entries.entrySet()) {
+      Object val = e.getValue();
+      if (val == null || val.toString().isEmpty()) unresolved.add(e.getKey());
+      System.out.println(e.getKey() + "\t" + val);
     }
-    System.out.println("# " + ms + " ms, errors " + result.errors);
+    int total = entries.size();
+    System.out.println(
+        "# "
+            + ms
+            + " ms, resolved "
+            + (total - unresolved.size())
+            + "/"
+            + total
+            + ", unresolved "
+            + unresolved.size()
+            + ", errors "
+            + result.errors);
+    if (!unresolved.isEmpty()) {
+      System.out.println("# unresolved: " + String.join(", ", unresolved));
+    }
   }
 
   private static void describe(DexKitBridge bridge, String name) {
@@ -164,7 +246,7 @@ public final class MappingHarness {
         break;
       case "num":
         for (MethodData m :
-            findMethods(bridge, MethodMatcher.create().usingNumbers(Long.parseLong(what)))) {
+            findMethods(bridge, MethodMatcher.create().usingNumbers(Long.decode(what)))) {
           out.add(m.getClassName() + "#" + m.getName() + " " + m.getParamTypeNames());
         }
         break;
