@@ -33,13 +33,14 @@ final class MessageRules {
   private MessageRules() {}
 
   private static void muteMessage(Finder f, LineVersion.Config c) {
-    c.muteMessage.labFeatureClass = f.classUsing("popup_chat_folder.png");
+    c.muteMessage.silentMessageFeatureClass =
+        f.classUsing("https://contact-cc.line.me/labs/detailId/13533");
+    c.muteMessage.labFeatureClass = f.superOf(c.muteMessage.silentMessageFeatureClass);
     c.muteMessage.methodIsFeatureEnabled =
         f.method(
             c.muteMessage.labFeatureClass,
-            MethodMatcher.create().addInvoke("Ljava/lang/Boolean;->booleanValue()Z"));
-    c.muteMessage.silentMessageFeatureClass =
-        f.classUsing("https://contact-cc.line.me/labs/detailId/13533");
+            sig("boolean", "android.content.Context")
+                .addInvoke("Ljava/lang/Boolean;->booleanValue()Z"));
 
     c.muteMessage.sendModeEnumClass =
         f.classUsing(
@@ -322,12 +323,8 @@ final class MessageRules {
     c.unsend.operationParam1Field = f.thriftField(operation, "param1");
     c.unsend.operationParam2Field = f.thriftField(operation, "param2");
     c.unsend.operationParam3Field = f.thriftField(operation, "param3");
-    c.unsend.methodOperationTypeValueOf =
-        f.method(
-            f.fieldType(operation, c.unsend.operationTypeField),
-            MethodMatcher.create()
-                .addUsingField(
-                    FieldMatcher.create().name("CHANNEL_PAAK_AUTHENTICATION_REQUESTED")));
+    String operationType = f.fieldType(operation, c.unsend.operationTypeField);
+    c.unsend.methodOperationTypeValueOf = f.staticMethodOf(operationType, operationType, "int");
   }
 
   private static void premiumBlock(Finder f, LineVersion.Config c) {

@@ -106,6 +106,7 @@ public class SearchByMemberHook implements BaseHook {
   private boolean isValidConfig(LineVersion.Config config) {
     return !config.chat.searchHeaderHelperClass.isEmpty()
         && !config.chat.searchHeaderShowMethod.isEmpty()
+        && !config.chat.searchHeaderViewField.isEmpty()
         && !config.chat.searchHeaderControllerField.isEmpty()
         && !config.chat.searchHeaderEventBusField.isEmpty()
         && !config.chat.searchControllerSearchBoxMethod.isEmpty()

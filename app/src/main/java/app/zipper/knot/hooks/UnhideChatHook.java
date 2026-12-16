@@ -196,6 +196,7 @@ public class UnhideChatHook implements BaseHook {
       Class<?> menuItemCls = Reflect.findClass(cfg.chatListMenuItemClass, cl);
       Class<?> actionCls = Reflect.findClass(cfg.chatListMenuActionClass, cl);
       Class<?> confirmCls = Reflect.findClass(cfg.chatListHideConfirmClass, cl);
+      Class<?> dialogCls = Reflect.findClass(cfg.chatListHideDialogClass, cl);
       Knot.module
           .hook(Reflect.findMethodExact(cfg.chatListHideItemClass, cl, cfg.methodChatListMenuItem))
           .intercept(
@@ -210,12 +211,15 @@ public class UnhideChatHook implements BaseHook {
                           Reflect.getObjectField(
                               Reflect.callMethod(item, cfg.methodChatListItemInfo),
                               cfg.chatListItemChatIdField);
-                  if (!confirmCls.isInstance(listener) || !isUnhideTarget(chatId)) {
-                    return menuItem;
-                  }
+                  if (!isUnhideTarget(chatId)) return menuItem;
                   int unhide = lineStringId(cfg.unhideLabelRes);
                   if (unhide == 0) return menuItem;
-                  Runnable onClick = () -> showUnhideDialog(cl, cfg, listener, item);
+                  Object dialog =
+                      Reflect.newInstance(dialogCls, Knot.currentApplication(), listener);
+                  DialogInterface.OnClickListener confirm =
+                      (DialogInterface.OnClickListener)
+                          Reflect.newInstance(confirmCls, dialog, item);
+                  Runnable onClick = () -> showUnhideDialog(cl, cfg, confirm);
                   return Reflect.newInstance(
                       menuItemCls, unhide, newAction(cl, actionCls, onClick));
                 } catch (Throwable t) {
@@ -251,7 +255,9 @@ public class UnhideChatHook implements BaseHook {
 
   // Same builder and confirm callback as the chat list's own hide dialog
   private static void showUnhideDialog(
-      ClassLoader cl, LineVersion.Config.PermanentHideChat cfg, Object listener, Object item) {
+      ClassLoader cl,
+      LineVersion.Config.PermanentHideChat cfg,
+      DialogInterface.OnClickListener confirm) {
     try {
       Activity activity = SettingsUIInjector.getForegroundActivity();
       if (activity == null) {
@@ -265,7 +271,7 @@ public class UnhideChatHook implements BaseHook {
       DialogInterface.OnClickListener onUnhide =
           (dialog, which) -> {
             try {
-              Reflect.callMethod(listener, cfg.methodConfirmHide, Knot.currentApplication(), item);
+              confirm.onClick(dialog, which);
             } catch (Throwable t) {
               Knot.log("Knot: UnhideChat unhide failed: " + t);
             }

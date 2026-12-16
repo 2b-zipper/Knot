@@ -86,14 +86,15 @@ public class PermanentHideChatHook implements BaseHook {
     if (dataManagerClass.isEmpty()) return;
     try {
       for (Method m : Reflect.findMethodsByName(dataManagerClass, cl, cfg.methodUpdateArchived)) {
-        // 26.13.0 takes the continuation first, later versions the chat id
+        // The continuation moved to the end in 26.20. The two flags stay together.
         int chatIdIndex = Reflect.paramIndex(m, String.class);
         int archivedIndex = Reflect.paramIndex(m, boolean.class);
-        int syncIndex = m.getParameterCount() - 1;
+        int syncIndex = archivedIndex + 1;
         if (m.getParameterCount() != 4
             || chatIdIndex < 0
             || archivedIndex < 0
-            || archivedIndex == syncIndex) {
+            || syncIndex >= m.getParameterCount()
+            || m.getParameterTypes()[syncIndex] != boolean.class) {
           continue;
         }
         Knot.module

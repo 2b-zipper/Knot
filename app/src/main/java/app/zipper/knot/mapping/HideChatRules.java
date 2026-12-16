@@ -44,17 +44,15 @@ final class HideChatRules {
     String common = f.classUsing("ChatCommonItem(chatId=");
     c.permanentHideChat.methodChatListItemInfo = f.methodOf(item, common);
     c.permanentHideChat.chatListItemChatIdField = f.propertyField(common, "chatId");
+    // The confirmation method was inlined into the dialog's positive listener in 26.20.
     c.permanentHideChat.chatListHideConfirmClass =
         f.clsIn(
-            Finder.packageOf(
-                f.classUsing(
-                    "ShowNetworkRequestErrorDialogEvent(showNetworkRequestErrorDialogRequestFlow=")),
+            Finder.packageOf(creator),
             ClassMatcher.create()
-                .modifiers(Modifier.INTERFACE)
-                .addMethod(sig("void", "android.content.Context", item)));
-    c.permanentHideChat.methodConfirmHide =
-        f.methodOf(
-            c.permanentHideChat.chatListHideConfirmClass, "void", "android.content.Context", null);
+                .addInterface("android.content.DialogInterface$OnClickListener")
+                .addMethod(MethodMatcher.create().name("<init>").paramTypes(null, item)));
+    c.permanentHideChat.chatListHideDialogClass =
+        Finder.at(f.ctorParams(c.permanentHideChat.chatListHideConfirmClass, 2), 0);
 
     c.permanentHideChat.chatPreviewItemClass = f.classUsing("ChatPreviewItemData(chatId=");
     String preview = c.permanentHideChat.chatPreviewItemClass;
@@ -209,8 +207,17 @@ final class HideChatRules {
             c.permanentHideChat.chatDaoClass,
             MethodMatcher.create().usingEqStrings("\n            SET\n                "));
     c.permanentHideChat.methodUpdateArchived =
-        f.methodOf(
-            c.message.dataManagerClass, "java.lang.Object", null, null, "boolean", "boolean");
+        f.method(
+            c.message.dataManagerClass,
+            MethodMatcher.create()
+                .anyOf(
+                    sig("java.lang.Object", null, null, "boolean", "boolean"),
+                    sig(
+                        "java.lang.Object",
+                        "java.lang.String",
+                        "boolean",
+                        "boolean",
+                        c.kotlin.continuationClass)));
 
     c.permanentHideChat.chatOpenLoaderClass =
         f.classUsing("This function should be used by base chat only.");

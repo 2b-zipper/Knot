@@ -913,7 +913,7 @@ public class LineVersion {
       public String chatListMenuItemClass = "";
       public String chatListMenuActionClass = "";
       public String chatListHideConfirmClass = "";
-      public String methodConfirmHide = "";
+      public String chatListHideDialogClass = "";
       public String chatTabRowClass = "";
       public String methodChatTabRowKey = "getKey";
       public String chatTabRowDataClass = "";

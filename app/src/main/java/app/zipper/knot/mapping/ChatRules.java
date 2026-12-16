@@ -34,7 +34,14 @@ final class ChatRules {
     String header = c.chat.searchHeaderHelperClass;
     c.chat.searchHeaderShowMethod =
         f.method(header, MethodMatcher.create().addUsingField(FieldMatcher.create().name("TRUE")));
-    c.chat.searchHeaderViewField = f.fieldOf(header, "android.view.View");
+    // LINE 26.20.0 declares the header root as ViewGroup.
+    c.chat.searchHeaderViewField =
+        f.field(
+            header,
+            FieldMatcher.create()
+                .anyOf(
+                    FieldMatcher.create().type("android.view.View"),
+                    FieldMatcher.create().type("android.view.ViewGroup")));
     c.chat.searchHeaderEventBusField = f.fieldOf(header, c.eventBus.busClass);
     c.chat.searchHeaderControllerField =
         f.field(
@@ -239,7 +246,11 @@ final class ChatRules {
             ClassMatcher.create()
                 .addInterface("android.widget.AdapterView$OnItemClickListener")
                 .addMethod(
-                    MethodMatcher.create().name("<init>").paramTypes(null, "java.util.List")));
+                    MethodMatcher.create()
+                        .name("<init>")
+                        .anyOf(
+                            MethodMatcher.create().paramTypes(null, "java.util.List"),
+                            MethodMatcher.create().paramTypes(null, "java.util.ArrayList"))));
     c.chatListMoreMenu.fieldListView =
         f.fieldOf(c.chatListMoreMenu.popupListViewClass, "android.widget.ListView");
     c.chatListMoreMenu.methodAddItem =

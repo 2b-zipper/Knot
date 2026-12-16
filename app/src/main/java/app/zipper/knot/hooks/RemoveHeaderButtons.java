@@ -45,21 +45,6 @@ public class RemoveHeaderButtons implements BaseHook {
       hookChatImageAgentButton(cfg, lpparam.classLoader);
     }
 
-    if (cfg.talkTabHeader.chatTabHeaderStateClass.isEmpty()) return;
-
-    Class<?> cls =
-        Reflect.findClass(cfg.talkTabHeader.chatTabHeaderStateClass, lpparam.classLoader);
-    Class<?> iconTypeCls = Reflect.findClass(cfg.talkTabHeader.iconTypeClass, lpparam.classLoader);
-
-    final Object aiFriend = firstAvailableValueOf(iconTypeCls, "AI_FRIEND", "AI_FRIENDS");
-    Object album = safeValueOf(iconTypeCls, "ALBUM");
-    Object openChat = safeValueOf(iconTypeCls, "OPEN_CHAT");
-    Object calendar = safeValueOf(iconTypeCls, "CALENDAR");
-
-    if (config.removeSearchBarAgentIButton.enabled) {
-      hookSearchBarAiButton(cfg, cls);
-    }
-
     if (!cfg.talkTabHeader.subDeviceOpenChatButtonClass.isEmpty()) {
       hookSubDeviceHeaderButton(
           cfg.talkTabHeader.subDeviceOpenChatButtonClass,
@@ -73,6 +58,24 @@ public class RemoveHeaderButtons implements BaseHook {
           lpparam.classLoader,
           () -> Main.options.removeAlbumButton.enabled);
     }
+
+    if (cfg.talkTabHeader.chatTabHeaderStateClass.isEmpty()) return;
+    Class<?> cls =
+        Reflect.findClass(cfg.talkTabHeader.chatTabHeaderStateClass, lpparam.classLoader);
+    if (config.removeSearchBarAgentIButton.enabled) {
+      hookSearchBarAiButton(cfg, cls);
+    }
+
+    if (cfg.talkTabHeader.iconTypeClass.isEmpty()
+        || cfg.talkTabHeader.iconTypeFieldInButton.isEmpty()
+        || cfg.talkTabHeader.iconListStateField.isEmpty()
+        || cfg.talkTabHeader.buttonListStateField.isEmpty()) return;
+
+    Class<?> iconTypeCls = Reflect.findClass(cfg.talkTabHeader.iconTypeClass, lpparam.classLoader);
+    final Object aiFriend = firstAvailableValueOf(iconTypeCls, "AI_FRIEND", "AI_FRIENDS");
+    Object album = safeValueOf(iconTypeCls, "ALBUM");
+    Object openChat = safeValueOf(iconTypeCls, "OPEN_CHAT");
+    Object calendar = safeValueOf(iconTypeCls, "CALENDAR");
 
     Knot.hookAllCtors(
         cls,

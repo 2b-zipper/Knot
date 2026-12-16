@@ -100,7 +100,10 @@ final class LibraryRules {
             layout,
             ClassMatcher.create()
                 .addField(FieldMatcher.create().type(c.kotlin.function1Class))
-                .addMethod(sig("void", coordinator)));
+                // The onPlaced node also takes a coordinator in 26.20, but its interface
+                // declares a second callback for size changes.
+                .addInterface(
+                    ClassMatcher.create().methodCount(1).addMethod(sig("void", coordinator))));
     String element =
         f.classAmong(
             f.classesIn(
@@ -199,17 +202,17 @@ final class LibraryRules {
 
   private static void room(Finder f, LineVersion.Config c) {
     String migration = "A migration from ";
-    String room2 =
-        f.classUsing(
-            ClassMatcher.create().addMethod(sig("void", null, "int", "int")),
-            migration,
-            "PRAGMA busy_timeout");
+    // In 26.20 the migration check moved into an SQLiteOpenHelper callback. The config
+    // still receives the helper factory in its constructor, unlike the builder.
+    String factory = "androidx.sqlite.db.SupportSQLiteOpenHelper$b";
     c.room.databaseConfigClass =
-        f.returnTypeWhere(
-            room2,
+        f.cls(
             ClassMatcher.create()
-                .addField(
-                    FieldMatcher.create().type("androidx.sqlite.db.SupportSQLiteOpenHelper$b")));
+                .addField(FieldMatcher.create().type(factory))
+                .addMethod(
+                    MethodMatcher.create()
+                        .name("<init>")
+                        .addUsingField(FieldMatcher.create().type(factory), UsingType.Write)));
 
     String room3 =
         f.classUsing(
