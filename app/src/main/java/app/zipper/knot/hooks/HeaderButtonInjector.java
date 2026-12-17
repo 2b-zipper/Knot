@@ -13,8 +13,7 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.ModuleResources;
-import java.util.ArrayList;
-import java.util.List;
+import java.lang.reflect.Constructor;
 import java.util.WeakHashMap;
 
 public class HeaderButtonInjector implements BaseHook {
@@ -43,42 +42,34 @@ public class HeaderButtonInjector implements BaseHook {
       final Object slotFarLeft =
           Reflect.getStaticObjectField(headerButtonTypeEnum, config.main.slotFarLeft);
 
-      List<Object> ctorParams = new ArrayList<>();
-      ctorParams.add(config.chatHeader.chatHistoryActivity);
-      ctorParams.add(config.chatHeader.chatHistoryActivity);
-      ctorParams.add(Window.class);
-      ctorParams.add(View.class);
-      ctorParams.add(config.chatHeader.controllerParam4Class);
-      ctorParams.add(config.chatHeader.controllerParam5Class);
-      ctorParams.add(config.chatHeader.controllerParam6Class);
-      ctorParams.add(headerHelperClass);
-      ctorParams.add(config.chatHeader.controllerParam8Class);
-      ctorParams.add(config.chatHeader.controllerParam9Class);
-      ctorParams.add(config.chatHeader.controllerParam10Class);
-
-      Knot.module
-          .hook(Reflect.findConstructorExact(headerControllerClass, ctorParams.toArray()))
-          .intercept(
-              chain -> {
-                Object result = chain.proceed();
-                if (SettingsStore.get("record_read_history", false)) {
-                  Object controller = chain.getThisObject();
-                  try {
-                    View headerView = (View) chain.getArgs().get(3);
-                    if (headerView != null) {
-                      headerView.addOnLayoutChangeListener(
-                          (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                            if (v.getVisibility() == View.VISIBLE) {
-                              scheduleInjectionWithRetry(v, controller, slotFarLeft, config, 0);
-                            }
-                          });
+      Constructor<?> ctor = findHeaderControllerConstructor(headerControllerClass);
+      if (ctor != null) {
+        Knot.module
+            .hook(ctor)
+            .intercept(
+                chain -> {
+                  Object result = chain.proceed();
+                  if (SettingsStore.get("record_read_history", false)) {
+                    Object controller = chain.getThisObject();
+                    try {
+                      View headerView = (View) chain.getArg(3);
+                      if (headerView != null) {
+                        headerView.addOnLayoutChangeListener(
+                            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                              if (v.getVisibility() == View.VISIBLE) {
+                                scheduleInjectionWithRetry(v, controller, slotFarLeft, config, 0);
+                              }
+                            });
+                      }
+                    } catch (Throwable ignored) {
                     }
-                  } catch (Throwable ignored) {
+                    injectButton(controller, slotFarLeft, config);
                   }
-                  injectButton(controller, slotFarLeft, config);
-                }
-                return result;
-              });
+                  return result;
+                });
+      } else {
+        Knot.log("Knot: headerController constructor not found");
+      }
 
       Knot.module
           .hook(
@@ -123,6 +114,19 @@ public class HeaderButtonInjector implements BaseHook {
     } catch (Throwable t) {
       Knot.log("Knot: init error: " + t.getMessage());
     }
+  }
+
+  // Param 3 changed from View to ViewGroup in 26.20.0
+  private static Constructor<?> findHeaderControllerConstructor(Class<?> cls) {
+    for (Constructor<?> ctor : cls.getDeclaredConstructors()) {
+      Class<?>[] params = ctor.getParameterTypes();
+      if (params.length >= 4
+          && params[2] == Window.class
+          && View.class.isAssignableFrom(params[3])) {
+        return ctor;
+      }
+    }
+    return null;
   }
 
   private static void hookIcon(ClassLoader cl) {

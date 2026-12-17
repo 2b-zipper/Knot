@@ -38,13 +38,6 @@ final class HeaderRules {
             "dimen",
             "titlebar_text_size");
     String controller = c.chatHeader.headerController;
-    List<String> args = f.ctorParams(controller, 11);
-    c.chatHeader.controllerParam4Class = Finder.at(args, 4);
-    c.chatHeader.controllerParam5Class = Finder.at(args, 5);
-    c.chatHeader.controllerParam6Class = f.classUsing("SQUARE_OA_SHOP_CONFIRM_DIALOG_REQUEST_KEY");
-    c.chatHeader.controllerParam8Class = Finder.at(args, 8);
-    c.chatHeader.controllerParam9Class = Finder.at(args, 9);
-    c.chatHeader.controllerParam10Class = Finder.at(args, 10);
 
     c.main.fieldChatActivity = f.fieldOf(controller, CoreRules.CHAT_ACTIVITY);
     c.main.methodSetHeaderButton =

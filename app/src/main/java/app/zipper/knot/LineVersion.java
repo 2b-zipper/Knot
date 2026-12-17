@@ -620,12 +620,6 @@ public class LineVersion {
     public static class ChatHeader {
       public String chatHistoryActivity =
           "jp.naver.line.android.activity.chathistory.ChatHistoryActivity";
-      public String controllerParam4Class = "";
-      public String controllerParam5Class = "";
-      public String controllerParam6Class = "";
-      public String controllerParam8Class = "";
-      public String controllerParam9Class = "";
-      public String controllerParam10Class = "";
       public String headerController = "";
       public String headerHelper = "";
     }
