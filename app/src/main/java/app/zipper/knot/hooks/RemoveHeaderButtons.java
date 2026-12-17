@@ -23,6 +23,7 @@ import java.util.function.Function;
 public class RemoveHeaderButtons implements BaseHook {
 
   private static final String COMMERCE_AGENT_I = "AGENT_I";
+  private static final String MESSAGE_MENU_AGENT_I = "LINE_AI";
   private static final Map<Set<?>, Set<Object>> commerceActionCache = new WeakHashMap<>();
 
   @Override
@@ -43,6 +44,7 @@ public class RemoveHeaderButtons implements BaseHook {
       hookCommerceTabAgentButton(cfg, lpparam.classLoader);
       hookImageViewerAgentButton(cfg, lpparam.classLoader);
       hookChatImageAgentButton(cfg, lpparam.classLoader);
+      hookMessageContextMenuAgentItem(cfg, lpparam.classLoader);
     }
 
     if (!cfg.talkTabHeader.subDeviceOpenChatButtonClass.isEmpty()) {
@@ -324,6 +326,43 @@ public class RemoveHeaderButtons implements BaseHook {
       Knot.log("Knot: RemoveHeaderButtons hooked chat image Agent i button.");
     } catch (Throwable t) {
       Knot.log("Knot: RemoveHeaderButtons could not hook chat image Agent i button: " + t);
+    }
+  }
+
+  private static void hookMessageContextMenuAgentItem(
+      LineVersion.Config cfg, ClassLoader classLoader) {
+    if (cfg.messageEditHistory.menuListBuilderClass.isEmpty()
+        || cfg.messageEditHistory.menuListMethod.isEmpty()
+        || cfg.messageEditHistory.menuItemEnumClass.isEmpty()) return;
+
+    try {
+      Class<?> builderCls =
+          Reflect.findClass(cfg.messageEditHistory.menuListBuilderClass, classLoader);
+      Class<?> itemEnumCls =
+          Reflect.findClass(cfg.messageEditHistory.menuItemEnumClass, classLoader);
+      Object lineAi = safeValueOf(itemEnumCls, MESSAGE_MENU_AGENT_I);
+      if (lineAi == null) return;
+
+      Knot.hookAll(
+          builderCls,
+          cfg.messageEditHistory.menuListMethod,
+          chain -> {
+            Object result = chain.proceed();
+            if (!Main.options.removeSearchBarAgentIButton.enabled || !(result instanceof List)) {
+              return result;
+            }
+            List<?> items = (List<?>) result;
+            if (!items.contains(lineAi)) return result;
+            List<Object> filtered = new ArrayList<>(items.size());
+            for (Object item : items) {
+              if (item != lineAi) filtered.add(item);
+            }
+            return filtered;
+          });
+      Knot.log("Knot: RemoveHeaderButtons hooked message context menu Agent i item.");
+    } catch (Throwable t) {
+      Knot.log(
+          "Knot: RemoveHeaderButtons could not hook message context menu Agent i item: " + t);
     }
   }
 
