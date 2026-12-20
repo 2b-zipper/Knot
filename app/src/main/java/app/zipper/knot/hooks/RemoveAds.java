@@ -8,10 +8,12 @@ import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.LoadParam;
 import app.zipper.knot.Reflect;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -31,6 +33,9 @@ public class RemoveAds implements BaseHook {
     hookKeyboardBanner(lpparam, cfg);
     hookEntryBanner(lpparam, cfg);
     hookSquareAdDisabled(lpparam, cfg);
+    hookSquareEmbeddedAdDisabled(lpparam, cfg);
+    hookGcsAdModels(lpparam, cfg);
+    OpenChatWebAdBlocker.install();
     hookGenericAddView();
   }
 
@@ -135,6 +140,78 @@ public class RemoveAds implements BaseHook {
     } catch (Throwable t) {
       Knot.log("Knot: RemoveAds square ad platform hook failed: " + t);
     }
+  }
+
+  // Routes embedded chatroom ads through the header path, which hookSquareAdDisabled turns into
+  // NONE
+  private void hookSquareEmbeddedAdDisabled(LoadParam lpparam, LineVersion.Config cfg) {
+    if (cfg.ads.squareAdPositionEnumClass.isEmpty()
+        || cfg.ads.squareAdPositionClass.isEmpty()
+        || cfg.ads.squareAdPositionMethod.isEmpty()) {
+      return;
+    }
+    try {
+      Class<?> enumCls = lpparam.classLoader.loadClass(cfg.ads.squareAdPositionEnumClass);
+      Object header = Reflect.getStaticObjectField(enumCls, "HEADER");
+      for (Method m :
+          Reflect.findMethodsByName(
+              cfg.ads.squareAdPositionClass, lpparam.classLoader, cfg.ads.squareAdPositionMethod)) {
+        if (m.getParameterCount() == 2
+            && !Modifier.isStatic(m.getModifiers())
+            && Enum.class.isAssignableFrom(m.getReturnType())) {
+          Knot.module.hook(m).intercept(chain -> header);
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: RemoveAds square embedded ad hook failed: " + t);
+    }
+  }
+
+  private void hookGcsAdModels(LoadParam lpparam, LineVersion.Config cfg) {
+    if (cfg.home.homePageWithModulesClass.isEmpty()
+        || cfg.home.home26ModuleBodyField.isEmpty()
+        || cfg.home.home26ModuleTypeMethod.isEmpty()) {
+      return;
+    }
+    try {
+      Class<?> pageCls = Reflect.findClass(cfg.home.homePageWithModulesClass, lpparam.classLoader);
+      for (Constructor<?> ctor : pageCls.getDeclaredConstructors()) {
+        Class<?>[] params = ctor.getParameterTypes();
+        if (params.length < 3 || !List.class.isAssignableFrom(params[2])) continue;
+        Knot.module
+            .hook(ctor)
+            .intercept(
+                chain -> {
+                  Object arg2 = chain.getArg(2);
+                  if (!(arg2 instanceof List)) return chain.proceed();
+                  List<?> modules = (List<?>) arg2;
+                  List<Object> kept = new ArrayList<>(modules.size());
+                  boolean removed = false;
+                  for (Object module : modules) {
+                    String type = moduleType(cfg, module);
+                    if ("AdModel".equals(type) || "HomePerformanceAd".equals(type)) {
+                      removed = true;
+                      continue;
+                    }
+                    kept.add(module);
+                  }
+                  if (!removed) return chain.proceed();
+                  Object[] args = chain.getArgs().toArray();
+                  args[2] = kept;
+                  return chain.proceed(args);
+                });
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: RemoveAds GCS ad filtering hook failed: " + t);
+    }
+  }
+
+  private static String moduleType(LineVersion.Config cfg, Object module) {
+    if (module == null) return null;
+    Object body = Reflect.getObjectField(module, cfg.home.home26ModuleBodyField);
+    if (body == null) return null;
+    Object type = Reflect.callMethod(body, cfg.home.home26ModuleTypeMethod);
+    return type instanceof String ? (String) type : null;
   }
 
   private void hookGenericAddView() {

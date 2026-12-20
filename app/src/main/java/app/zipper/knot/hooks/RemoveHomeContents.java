@@ -151,7 +151,7 @@ public class RemoveHomeContents implements BaseHook {
       Class<?> pageCls = Reflect.findClass(cfg.home.homePageWithModulesClass, lpparam.classLoader);
       for (Constructor<?> ctor : pageCls.getDeclaredConstructors()) {
         Class<?>[] params = ctor.getParameterTypes();
-        if (params.length < 3 || params[2] != List.class) continue;
+        if (params.length < 3 || !List.class.isAssignableFrom(params[2])) continue;
         Knot.module
             .hook(ctor)
             .intercept(

@@ -547,6 +547,9 @@ public class LineVersion {
       public String squareAdPlatformEnumClass = "";
       public String squareAdPlatformClass = "";
       public String squareAdPlatformMethod = "";
+      public String squareAdPositionEnumClass = "";
+      public String squareAdPositionClass = "";
+      public String squareAdPositionMethod = "";
     }
 
     public static class Home {
