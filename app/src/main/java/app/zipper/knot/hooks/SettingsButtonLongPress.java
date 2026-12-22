@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Resources;
+import android.os.Bundle;
+import android.util.AttributeSet;
 import android.view.View;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
@@ -44,6 +46,8 @@ public class SettingsButtonLongPress implements BaseHook {
     LineVersion.Config cfg = LineVersion.get();
 
     hookHeaderButton(cfg, lpparam);
+    hookHeaderButtonCtor(cfg, lpparam);
+    hookMainTabViewCreated(cfg, lpparam);
     hookSettingsButtonView();
     hookComposeNavSettingsButton(cfg, lpparam);
   }
@@ -67,6 +71,43 @@ public class SettingsButtonLongPress implements BaseHook {
     }
   }
 
+  // ART AOT (speed-profile) can inline the small View.setOnClickListener into callers like the
+  // Home tab header controller, bypassing hookSettingsButtonView(). LayoutInflater invokes the
+  // HeaderButton constructor via reflection and FragmentManager invokes BaseMainTabFragment
+  // lifecycle methods, neither of which can be inlined away.
+  private void hookHeaderButtonCtor(LineVersion.Config cfg, LoadParam lpparam) {
+    try {
+      Class<?> headerButton = Reflect.findClass(cfg.main.headerButton, lpparam.classLoader);
+      Knot.module
+          .hook(headerButton.getDeclaredConstructor(Context.class, AttributeSet.class))
+          .intercept(
+              chain -> {
+                Object result = chain.proceed();
+                attachIfSettingsButton((View) chain.getThisObject());
+                return result;
+              });
+    } catch (Throwable t) {
+      Knot.log("Knot: SettingsButtonLongPress could not hook HeaderButton ctor: " + t);
+    }
+  }
+
+  private void hookMainTabViewCreated(LineVersion.Config cfg, LoadParam lpparam) {
+    if (cfg.main.baseMainTabFragment.isEmpty()) return;
+    try {
+      Class<?> tabFragment = Reflect.findClass(cfg.main.baseMainTabFragment, lpparam.classLoader);
+      Knot.module
+          .hook(Reflect.findMethodExact(tabFragment, "onViewCreated", View.class, Bundle.class))
+          .intercept(
+              chain -> {
+                Object result = chain.proceed();
+                attachInTree((View) chain.getArg(0));
+                return result;
+              });
+    } catch (Throwable t) {
+      Knot.log("Knot: SettingsButtonLongPress could not hook BaseMainTabFragment: " + t);
+    }
+  }
+
   private void hookSettingsButtonView() {
     try {
       Knot.module
@@ -75,19 +116,32 @@ public class SettingsButtonLongPress implements BaseHook {
           .intercept(
               chain -> {
                 Object result = chain.proceed();
-                View target = (View) chain.getThisObject();
-                if (target == null) return result;
-                int id = target.getId();
-                if (id != View.NO_ID) {
-                  resolveTargetIds(target);
-                  if ((settingsHeaderBtnId != 0 && id == settingsHeaderBtnId)
-                      || (settingsBtnId != 0 && id == settingsBtnId)) {
-                    attachInteractionHandler(target);
-                  }
-                }
+                attachIfSettingsButton((View) chain.getThisObject());
                 return result;
               });
     } catch (Throwable ignored) {
+    }
+  }
+
+  private void attachIfSettingsButton(View target) {
+    if (target == null) return;
+    int id = target.getId();
+    if (id == View.NO_ID) return;
+    resolveTargetIds(target);
+    if ((settingsHeaderBtnId != 0 && id == settingsHeaderBtnId)
+        || (settingsBtnId != 0 && id == settingsBtnId)) {
+      attachInteractionHandler(target);
+    }
+  }
+
+  private void attachInTree(View root) {
+    if (root == null) return;
+    resolveTargetIds(root);
+    if (settingsHeaderBtnId != 0) {
+      attachInteractionHandler(root.findViewById(settingsHeaderBtnId));
+    }
+    if (settingsBtnId != 0) {
+      attachInteractionHandler(root.findViewById(settingsBtnId));
     }
   }
 
@@ -109,7 +163,11 @@ public class SettingsButtonLongPress implements BaseHook {
   }
 
   private final View.OnLongClickListener interactionListener =
-      v -> openKnotSettings(findHostActivity(v.getContext()));
+      v -> {
+        Activity host = findHostActivity(v.getContext());
+        if (host == null) host = SettingsUIInjector.getForegroundActivity();
+        return openKnotSettings(host);
+      };
 
   private static Activity findHostActivity(Context ctx) {
     while (ctx instanceof ContextWrapper) {
