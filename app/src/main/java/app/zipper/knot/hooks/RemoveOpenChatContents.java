@@ -41,7 +41,7 @@ public class RemoveOpenChatContents implements BaseHook {
       int hooked = 0;
       for (Constructor<?> ctor : pageCls.getDeclaredConstructors()) {
         Class<?>[] params = ctor.getParameterTypes();
-        if (params.length < 3 || params[2] != List.class) continue;
+        if (params.length < 3 || !List.class.isAssignableFrom(params[2])) continue;
         Knot.module
             .hook(ctor)
             .intercept(
@@ -71,6 +71,10 @@ public class RemoveOpenChatContents implements BaseHook {
       }
       if (hooked > 0) {
         Knot.log("Knot: RemoveOpenChatContents GCS filtering hooked: " + pageCls.getName());
+      } else {
+        Knot.log(
+            "Knot: RemoveOpenChatContents GCS filtering constructor not found: "
+                + pageCls.getName());
       }
     } catch (Throwable t) {
       Knot.log("Knot: RemoveOpenChatContents GCS filtering hook failed: " + t);
