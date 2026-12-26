@@ -131,6 +131,7 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.enableScrollPreview, ScrollPreviewHook.class);
     add(f, o.classicChatListMenu, ScrollPreviewHook.class);
     add(f, o.showEditHistory, EditHistoryHook.class);
+    add(f, o.showScheduledMessage, ScheduledMessageIndicatorHook.class);
     add(
         f,
         o.permanentHideChat,

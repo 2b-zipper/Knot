@@ -180,6 +180,9 @@ public class Main extends XposedModule {
     if (options.showSecondsInChatTime.enabled) applyHook(new ChatTimestampSeconds(), lpparam);
     if (options.selectAllInEditMode.enabled) applyHook(new ChatEditSelectAllHook(), lpparam);
     if (options.showEditHistory.enabled) applyHook(new EditHistoryHook(), lpparam);
+    if (options.showScheduledMessage.enabled) {
+      applyHook(new ScheduledMessageIndicatorHook(), lpparam);
+    }
     if (options.permanentHideChat.enabled) {
       applyHook(new PermanentHideChatHook(), lpparam);
       applyHook(new UnhideChatHook(), lpparam);

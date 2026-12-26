@@ -160,6 +160,10 @@
     <string name="edit_history_original">元のメッセージ</string>
     <string name="edit_history_edited">編集</string>
     <string name="edit_history_delete_confirm_msg">このメッセージの編集履歴を削除しますか？</string>
+    <string name="opt_show_scheduled_message_label">予約メッセージにアイコンを表示</string>
+    <string name="opt_show_scheduled_message_desc">予約送信されたメッセージの時刻横に青い時計アイコンを表示します。タップすると予約作成日時を確認できます。</string>
+    <string name="scheduled_message_toast">予約作成日時: %s</string>
+    <string name="scheduled_message_toast_unknown">予約メッセージ</string>
     <string name="opt_hide_ai_icon_permanently_label">トークルームのAgent iを永久に非表示</string>
     <string name="opt_hide_ai_icon_permanently_desc">トークルームのメッセージ入力欄に表示されるAgent iを常に非表示にします。通常は30日間のみ非表示にできますが、このオプションを有効にすると設定に関わらず永続的に非表示になります。</string>
     <string name="opt_open_url_in_default_browser_label">URLをデフォルトブラウザで開く</string>

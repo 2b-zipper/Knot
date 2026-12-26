@@ -160,6 +160,10 @@
     <string name="edit_history_original">原始訊息</string>
     <string name="edit_history_edited">編輯</string>
     <string name="edit_history_delete_confirm_msg">要刪除這則訊息的編輯記錄嗎？</string>
+    <string name="opt_show_scheduled_message_label">在預約訊息顯示圖示</string>
+    <string name="opt_show_scheduled_message_desc">在預約傳送的訊息時間旁顯示藍色時鐘圖示。點擊可查看預約建立時間。</string>
+    <string name="scheduled_message_toast">預約建立時間：%s</string>
+    <string name="scheduled_message_toast_unknown">預約訊息</string>
     <string name="opt_hide_ai_icon_permanently_label">永久隱藏聊天室的Agent i</string>
     <string name="opt_hide_ai_icon_permanently_desc">永遠隱藏聊天室訊息輸入欄中的Agent i。一般只能隱藏30天，啟用此選項後將不受該設定影響而永久隱藏。</string>
     <string name="opt_open_url_in_default_browser_label">以預設瀏覽器開啟連結</string>

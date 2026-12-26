@@ -28,6 +28,7 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.ModuleResources;
+import app.zipper.knot.utils.TimestampBadges;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -467,6 +468,8 @@ public class UnsendProtector implements BaseHook {
 
     TextView tsView = (TextView) root.findViewById(cfg.res.idTimestamp);
     if (tsView == null) return;
+    TimestampBadges.setBubbleOnRight(
+        tsView, TimestampBadges.resolveBubbleOnRight(commonData, cfg, tsView));
 
     clearTimestampViewMapping(tsView);
     resetViewProperties(tsView);
@@ -671,7 +674,6 @@ public class UnsendProtector implements BaseHook {
   private static void applyUnsendIndicator(
       final TextView tsView, final Context context, final String msgId) {
     final int targetPx = dp(context, INDICATOR_DP);
-    int padPx = dp(context, 3);
 
     Bitmap colored = resolveTintedIndicator(targetPx);
     if (colored == null) return;
@@ -681,9 +683,10 @@ public class UnsendProtector implements BaseHook {
     tsView.post(
         () -> {
           if (!isBoundTo(tsView, msgId)) return;
-          tsView.setCompoundDrawables(null, null, draw, null);
-          tsView.setCompoundDrawablePadding(padPx);
-          tsView.setOnClickListener(v -> showUnsendTime(context, msgId));
+          String time = events().get(msgId);
+          String toastText =
+              time != null ? ModuleResources.get(R.string.unset_time_prefix) + time : null;
+          TimestampBadges.set(tsView, TimestampBadges.Slot.UNSEND, draw, toastText);
         });
   }
 
@@ -719,13 +722,7 @@ public class UnsendProtector implements BaseHook {
   }
 
   private static void resetViewProperties(final TextView tsView) {
-    tsView.post(
-        () -> {
-          tsView.setCompoundDrawables(null, null, null, null);
-          tsView.setCompoundDrawablePadding(0);
-          tsView.setOnClickListener(null);
-          tsView.setClickable(false);
-        });
+    tsView.post(() -> TimestampBadges.clear(tsView, TimestampBadges.Slot.UNSEND));
   }
 
   // Rebuilt only on size change; otherwise every bind rescales and retints on the scroll path.

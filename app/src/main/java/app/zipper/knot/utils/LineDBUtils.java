@@ -353,6 +353,89 @@ public class LineDBUtils {
     return unique.isEmpty() ? Collections.emptyList() : new ArrayList<>(unique);
   }
 
+  public static final long SCHEDULED_TIME_UNKNOWN = -1L;
+
+  public static final class ChatScheduledMessages {
+    public final long maxServerId;
+    public final Map<String, Long> scheduledTimes;
+
+    public ChatScheduledMessages(long maxServerId, Map<String, Long> scheduledTimes) {
+      this.maxServerId = maxServerId;
+      this.scheduledTimes = scheduledTimes;
+    }
+  }
+
+  public static ChatScheduledMessages loadChatScheduledMessages(String chatId) {
+    if (isEmpty(chatId)) return null;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return null;
+      long maxServerId = 0L;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT MAX(CAST(server_id AS INTEGER)) FROM chat_history"
+                  + " WHERE chat_id = ? AND server_id IS NOT NULL AND server_id != ''",
+              new String[] {chatId})) {
+        if (cursor.moveToFirst() && !cursor.isNull(0)) maxServerId = cursor.getLong(0);
+      }
+
+      Map<String, Long> scheduled = new HashMap<>();
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT server_id, created_time, parameter FROM chat_history"
+                  + " WHERE chat_id = ? AND parameter LIKE '%SCHEDULED_MESSAGE_ID%'",
+              new String[] {chatId})) {
+        while (cursor.moveToNext()) {
+          String serverId = cursor.getString(0);
+          if (isEmpty(serverId)) continue;
+          String scheduledId = extractParameterValue(cursor.getString(2), "SCHEDULED_MESSAGE_ID");
+          if (isEmpty(scheduledId)) continue;
+          long createdTimeMs = cursor.getLong(1);
+          scheduled.put(serverId, estimateScheduledTimeMs(serverId, createdTimeMs, scheduledId));
+        }
+      }
+      return new ChatScheduledMessages(maxServerId, scheduled);
+    } catch (Throwable t) {
+      Knot.log("Knot: loadChatScheduledMessages failed: " + t);
+      return null;
+    }
+  }
+
+  public static Long resolveScheduledTimeMs(String serverId) {
+    if (isEmpty(serverId)) return null;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return null;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT created_time, parameter FROM chat_history WHERE server_id = ? LIMIT 1",
+              new String[] {serverId})) {
+        if (!cursor.moveToFirst()) return null;
+        String scheduledId = extractParameterValue(cursor.getString(1), "SCHEDULED_MESSAGE_ID");
+        if (isEmpty(scheduledId)) return null;
+        return estimateScheduledTimeMs(serverId, cursor.getLong(0), scheduledId);
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: resolveScheduledTimeMs failed: " + t);
+      return null;
+    }
+  }
+
+  // LINE encodes a 10ms timestamp counter in the upper bits (id >> 24) of both IDs.
+  private static long estimateScheduledTimeMs(
+      String serverIdStr, long createdTimeMs, String scheduledIdStr) {
+    try {
+      long serverId = Long.parseLong(serverIdStr);
+      long scheduledId = Long.parseLong(scheduledIdStr);
+      if (serverId <= 0 || scheduledId <= 0 || createdTimeMs <= 0 || serverId <= scheduledId) {
+        return SCHEDULED_TIME_UNKNOWN;
+      }
+      long deltaMs = ((serverId >> 24) - (scheduledId >> 24)) * 10L;
+      long estimated = createdTimeMs - deltaMs;
+      return estimated > 0 ? estimated : SCHEDULED_TIME_UNKNOWN;
+    } catch (NumberFormatException ignored) {
+      return SCHEDULED_TIME_UNKNOWN;
+    }
+  }
+
   public static long resolveMessageCreatedTime(String serverId) {
     if (serverId == null) return 0L;
     try {
