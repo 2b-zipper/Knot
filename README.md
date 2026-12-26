@@ -100,7 +100,7 @@ Knotは、Android版LINEのユーザー体験を向上させるために設計�
 
 #### 1. 事前準備
 1. [Fork版NPatch](https://github.com/Nich87/NPatch)をインストールします。
-2. [MicroG-RE](https://github.com/MorpheApp/MicroG-RE)をインストールします。
+2. [MicroG-RE](https://github.com/MorpheApp/MicroG-RE/releases#release-7.6.2)をインストールします。
 3. MicroG-REを開き、`最適化を無効化`をタップして電池の最適化を無効にします。その後`セルフチェック`項目を開き、表示されている権限をすべて許可します。
 4. MicroG-REの`アカウント`項目を開き、トーク履歴のバックアップに使用したGoogleアカウントでログインします。
 
