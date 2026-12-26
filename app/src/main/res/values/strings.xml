@@ -119,7 +119,7 @@
     <string name="opt_prevent_mark_as_read_label">Add \"Read avoidance\" to the plus menu</string>
     <string name="opt_prevent_mark_as_read_desc">Lets you turn read avoidance on and off from the \"+\" menu at the top right of the Chats tab. When it is on, \"Mark read after sending\" and \"Mark read after reacting\" options appear as well.</string>
     <string name="opt_record_read_history_label">Record read history</string>
-    <string name="opt_record_read_history_desc">Records who read each message and when. Open it from the book icon at the top of the chat screen or the long-press menu of your own messages.</string>
+    <string name="opt_record_read_history_desc">Records who read each message and when. Open it from the book icon at the top of the chat screen or the message long-press menu.</string>
     <string name="opt_mark_read_up_to_label">Add \"Read up to here\" to message long-press menu</string>
     <string name="opt_mark_read_up_to_desc">Adds \"Read up to here\" to the long-press menu of unread messages so you can mark the chat as read up to the selected message.</string>
     <string name="mark_read_up_to_title">Read up to here</string>

@@ -8,6 +8,8 @@ import android.graphics.Insets;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -16,6 +18,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -32,12 +35,16 @@ import java.lang.reflect.Constructor;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONObject;
 
 public final class MessageReadSheet {
@@ -154,15 +161,21 @@ public final class MessageReadSheet {
   private final int topMargin;
   private final int titleHeight;
   private final AvatarBinder avatarBinder;
+  private TextView titleView;
+  private FrameLayout bodyContainer;
   private View listContainer;
+  private Runnable syncBoundsAction;
+  private int readerCount;
+  private volatile boolean dismissed;
   private int insetTop;
   private int insetBottom;
 
-  public static void show(Context context, String chatId, String msgId) {
+  public static void show(Context context, String chatId, String msgId, boolean isMyMessage) {
     if (context == null || chatId == null || msgId == null) return;
     try {
       LineTheme.invalidate();
-      new MessageReadSheet(context).present(loadReaders(chatId, msgId));
+      List<ReaderRow> initial = loadReaders(chatId, msgId, isMyMessage, Collections.emptyList());
+      new MessageReadSheet(context).present(chatId, msgId, isMyMessage, initial);
     } catch (Throwable t) {
       Knot.log("Knot: MessageReadSheet show failed: " + t);
     }
@@ -189,15 +202,52 @@ public final class MessageReadSheet {
     this.avatarBinder = AvatarBinder.create(context, cfg);
   }
 
-  private void present(List<ReaderRow> readers) {
-    View sheet = buildSheetView(readers);
+  private void present(
+      String chatId, String msgId, boolean isMyMessage, List<ReaderRow> initialReaders) {
+    this.readerCount = initialReaders.size();
+    View sheet = buildSheetView(initialReaders);
     if (sheet == null) return;
     int maxHeight = Math.max(peekHeight, usableDisplayHeight() - topMargin);
-    int sheetHeight = computeSheetHeight(maxHeight, 0, readers.size());
+    int sheetHeight = computeSheetHeight(maxHeight, 0, readerCount);
     dialog.setContentView(
         sheet, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight));
-    configureBottomSheet(sheet, readers.size());
+    configureBottomSheet(sheet);
     dialog.show();
+    refreshFromServerAsync(chatId, msgId, isMyMessage, initialReaders);
+  }
+
+  private void refreshFromServerAsync(
+      String chatId, String msgId, boolean isMyMessage, List<ReaderRow> initialReaders) {
+    long msgIdLong = parsePositiveLong(msgId);
+    if (msgIdLong <= 0) return;
+    Set<String> initialMids = new HashSet<>(initialReaders.size());
+    for (ReaderRow row : initialReaders) initialMids.add(row.mid);
+    Handler mainHandler = new Handler(Looper.getMainLooper());
+    Thread thread =
+        new Thread(
+            () -> {
+              List<String> serverMids = LineDBUtils.fetchServerMessageReaderMids(chatId, msgIdLong);
+              if (serverMids.isEmpty() || dismissed) return;
+              List<ReaderRow> updated = loadReaders(chatId, msgId, isMyMessage, serverMids);
+              if (sameReaderMids(initialMids, updated)) return;
+              mainHandler.post(
+                  () -> {
+                    if (dismissed || !dialog.isShowing()) return;
+                    renderReaders(updated);
+                    if (syncBoundsAction != null) syncBoundsAction.run();
+                  });
+            },
+            "Knot-ReadRange");
+    thread.setDaemon(true);
+    thread.start();
+  }
+
+  private static boolean sameReaderMids(Set<String> initialMids, List<ReaderRow> updated) {
+    if (initialMids.size() != updated.size()) return false;
+    for (ReaderRow row : updated) {
+      if (!initialMids.contains(row.mid)) return false;
+    }
+    return true;
   }
 
   private View buildSheetView(List<ReaderRow> readers) {
@@ -211,11 +261,8 @@ public final class MessageReadSheet {
     bg.setCornerRadii(new float[] {radius, radius, radius, radius, 0f, 0f, 0f, 0f});
     root.setBackground(bg);
 
-    TextView title = root.findViewById(resId("chat_ui_reactionsheet_title", "id"));
-    if (title != null) {
-      title.setText(ModuleResources.get(R.string.read_receipt_sheet_title, readers.size()));
-      title.setTextColor(primaryColor);
-    }
+    titleView = root.findViewById(resId("chat_ui_reactionsheet_title", "id"));
+    if (titleView != null) titleView.setTextColor(primaryColor);
 
     ImageView close = root.findViewById(resId("chat_ui_reactionsheet_close", "id"));
     if (close != null) {
@@ -229,9 +276,25 @@ public final class MessageReadSheet {
       int index = parent.indexOfChild(recycler);
       ViewGroup.LayoutParams lp = recycler.getLayoutParams();
       parent.removeViewAt(index);
-      parent.addView(readers.isEmpty() ? buildEmptyView() : buildReaderList(readers), index, lp);
+      bodyContainer = new FrameLayout(context);
+      parent.addView(bodyContainer, index, lp);
     }
+    renderReaders(readers);
     return root;
+  }
+
+  private void renderReaders(List<ReaderRow> readers) {
+    readerCount = readers.size();
+    if (titleView != null) {
+      titleView.setText(ModuleResources.get(R.string.read_receipt_sheet_title, readerCount));
+    }
+    if (bodyContainer == null) return;
+    bodyContainer.removeAllViews();
+    listContainer = null;
+    bodyContainer.addView(
+        readers.isEmpty() ? buildEmptyView() : buildReaderList(readers),
+        new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 
   private TextView buildEmptyView() {
@@ -272,7 +335,7 @@ public final class MessageReadSheet {
       nameView.setTextColor(primaryColor);
     }
 
-    if (row instanceof RelativeLayout) {
+    if (row instanceof RelativeLayout && !reader.displayTime.isEmpty()) {
       attachTimeView((RelativeLayout) row, nameView).setText(reader.displayTime);
     }
 
@@ -336,7 +399,7 @@ public final class MessageReadSheet {
     return Math.min(maxHeight, Math.max(minHeight, estimated));
   }
 
-  private void configureBottomSheet(View sheet, int readerCount) {
+  private void configureBottomSheet(View sheet) {
     Window window = dialog.getWindow();
     if (window != null) {
       window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -348,6 +411,7 @@ public final class MessageReadSheet {
       }
     }
 
+    dialog.setOnDismissListener(d -> dismissed = true);
     dialog.setOnShowListener(
         d -> {
           try {
@@ -357,7 +421,8 @@ public final class MessageReadSheet {
             if (bottomSheet == null) return;
             bottomSheet.setBackgroundColor(Color.TRANSPARENT);
             Object behavior = LineBottomSheets.behaviorOf(bottomSheet);
-            Runnable syncBounds = () -> syncSheetBounds(sheet, bottomSheet, behavior, readerCount);
+            Runnable syncBounds = () -> syncSheetBounds(sheet, bottomSheet, behavior);
+            syncBoundsAction = syncBounds;
 
             sheet.setOnApplyWindowInsetsListener(
                 (v, insets) -> {
@@ -391,7 +456,7 @@ public final class MessageReadSheet {
     }
   }
 
-  private void syncSheetBounds(View sheet, View bottomSheet, Object behavior, int readerCount) {
+  private void syncSheetBounds(View sheet, View bottomSheet, Object behavior) {
     if (listContainer != null) {
       int bottomPad = dp(16) + insetBottom;
       if (listContainer.getPaddingBottom() != bottomPad) {
@@ -437,13 +502,25 @@ public final class MessageReadSheet {
     return Math.round(value * context.getResources().getDisplayMetrics().density);
   }
 
-  private static List<ReaderRow> loadReaders(String chatId, String msgId) {
-    List<StoredReader> stored = readStoredReaders(chatId, msgId);
+  private static List<ReaderRow> loadReaders(
+      String chatId, String msgId, boolean isMyMessage, Collection<String> extraMids) {
+    List<StoredReader> stored = new ArrayList<>();
+    if (isMyMessage) {
+      stored.addAll(readStoredReaders(chatId, msgId));
+      Set<String> seen = new HashSet<>(stored.size());
+      for (StoredReader reader : stored) seen.add(reader.mid);
+      for (StoredReader reader : readDbReaders(chatId, msgId, true, extraMids)) {
+        if (seen.add(reader.mid)) stored.add(reader);
+      }
+    } else {
+      stored.addAll(readDbReaders(chatId, msgId, false, extraMids));
+    }
     if (stored.isEmpty()) return Collections.emptyList();
 
     List<String> mids = new ArrayList<>(stored.size());
     for (StoredReader reader : stored) mids.add(reader.mid);
     Map<String, LineDBUtils.MemberProfile> profiles = LineDBUtils.resolveMemberProfiles(mids);
+    fillSelfProfileIfMissing(profiles, mids);
 
     Locale locale = Locale.getDefault();
     SimpleDateFormat parser = new SimpleDateFormat(STORED_TIME_FMT, locale);
@@ -464,8 +541,79 @@ public final class MessageReadSheet {
           formatDisplayTime(reader.rawTime, parser, todayFmt, yearFmt, fullFmt, today);
       rows.add(new ReaderRow(reader.mid, name, picturePath, reader.rawTime, displayTime));
     }
-    Collections.sort(rows, (a, b) -> a.rawTime.compareTo(b.rawTime));
+    // Sort dated entries first so empty DB-only timestamps do not precede them lexicographically
+    Collections.sort(
+        rows,
+        (a, b) -> {
+          boolean aDated = !a.rawTime.isEmpty();
+          boolean bDated = !b.rawTime.isEmpty();
+          if (aDated != bDated) return aDated ? -1 : 1;
+          return aDated ? a.rawTime.compareTo(b.rawTime) : a.name.compareToIgnoreCase(b.name);
+        });
     return rows;
+  }
+
+  private static List<StoredReader> readDbReaders(
+      String chatId, String msgId, boolean isMyMessage, Collection<String> extraMids) {
+    long msgIdLong = parsePositiveLong(msgId);
+    if (msgIdLong <= 0) return Collections.emptyList();
+
+    Set<String> mids = new LinkedHashSet<>(LineDBUtils.getMessageReaderMids(chatId, msgIdLong));
+    if (extraMids != null) {
+      for (String mid : extraMids) {
+        if (mid != null && !mid.isEmpty()) mids.add(mid);
+      }
+    }
+
+    String myMid = LineDBUtils.getMyMid();
+    String senderMid = isMyMessage ? null : LineDBUtils.resolveMessageSenderMid(chatId, msgId);
+    if (!isMyMessage
+        && myMid != null
+        && !myMid.equals(senderMid)
+        && LineDBUtils.isMessageAlreadyRead(chatId, msgIdLong)) {
+      mids.add(myMid);
+    }
+    if (mids.isEmpty()) return Collections.emptyList();
+
+    String excludedMid = isMyMessage ? myMid : senderMid;
+    List<StoredReader> list = new ArrayList<>(mids.size());
+    for (String mid : mids) {
+      if (mid.equals(excludedMid)) continue;
+      list.add(new StoredReader(mid, mid, ""));
+    }
+    return list;
+  }
+
+  private static void fillSelfProfileIfMissing(
+      Map<String, LineDBUtils.MemberProfile> profiles, Collection<String> mids) {
+    String myMid = LineDBUtils.getMyMid();
+    if (myMid == null || !mids.contains(myMid)) return;
+    LineDBUtils.MemberProfile existing = profiles.get(myMid);
+    boolean hasName = existing != null && existing.name != null && !existing.name.isEmpty();
+    boolean hasPic =
+        existing != null && existing.picturePath != null && !existing.picturePath.isEmpty();
+    if (hasName && hasPic) return;
+    LineDBUtils.MemberProfile loaded = LineDBUtils.getMyProfile();
+    if (loaded == null) return;
+    profiles.put(
+        myMid,
+        new LineDBUtils.MemberProfile(
+            firstNonEmpty(existing != null ? existing.name : null, loaded.name),
+            firstNonEmpty(existing != null ? existing.picturePath : null, loaded.picturePath)));
+  }
+
+  private static String firstNonEmpty(String primary, String fallback) {
+    return primary != null && !primary.isEmpty() ? primary : fallback;
+  }
+
+  private static long parsePositiveLong(String value) {
+    if (value == null || value.isEmpty()) return 0L;
+    try {
+      long parsed = Long.parseLong(value);
+      return parsed > 0 ? parsed : 0L;
+    } catch (NumberFormatException e) {
+      return 0L;
+    }
   }
 
   private static List<StoredReader> readStoredReaders(String chatId, String msgId) {

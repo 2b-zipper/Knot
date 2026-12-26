@@ -441,7 +441,10 @@ final class MediaRules {
                 .addField(FieldMatcher.create().modifiers(Modifier.STATIC)));
     c.profile.fieldH3 =
         f.field(c.profile.h13baClass, FieldMatcher.create().modifiers(Modifier.STATIC));
-    c.profile.fieldMid =
-        f.propertyField(f.returnType(c.profile.h13baClass, c.profile.methodGetProfile), "mid");
+    String profileCls = f.returnType(c.profile.h13baClass, c.profile.methodGetProfile);
+    c.profile.fieldMid = f.propertyField(profileCls, "mid");
+    c.profile.fieldName = f.propertyField(profileCls, "name");
+    c.profile.fieldPicturePath = f.propertyField(profileCls, "picturePath");
+    c.profile.fieldPictureStatus = f.propertyField(profileCls, "pictureStatus");
   }
 }

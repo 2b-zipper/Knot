@@ -329,6 +329,9 @@ public class LineVersion {
       public String fieldH3 = "";
       public String methodGetProfile = "getProfile";
       public String fieldMid = "";
+      public String fieldName = "";
+      public String fieldPicturePath = "";
+      public String fieldPictureStatus = "";
     }
 
     public static class ProfileTimestamps {
@@ -451,6 +454,14 @@ public class LineVersion {
       public String profileAvatarBinderClass = "";
       public String profileAvatarBinderMethod = "";
       public String profileAvatarLoaderClass = "";
+      public String talkServiceFactoryClass = "";
+      public String methodGetTalkServiceClient = "";
+      public String syncReasonEnumClass = "";
+      public String methodGetMessageReadRange = "";
+      public String readRangeChatIdField = "";
+      public String readRangeMapField = "";
+      public String readRangeEntryStartField = "";
+      public String readRangeEntryEndField = "";
     }
 
     public static class Unsend {

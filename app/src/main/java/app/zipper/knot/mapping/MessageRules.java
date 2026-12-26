@@ -168,6 +168,31 @@ final class MessageRules {
     c.readReceipt.profileAvatarLoaderClass =
         f.clsIn(
             Finder.packageOf(loaderInterface), ClassMatcher.create().addInterface(loaderInterface));
+
+    c.readReceipt.talkServiceFactoryClass =
+        f.classUsing("Use context.getContext(SecondaryQrCodeLoginPermitServiceClient) instead.");
+    c.readReceipt.methodGetTalkServiceClient =
+        f.staticMethodOf(
+            c.readReceipt.talkServiceFactoryClass,
+            "jp.naver.line.android.thrift.client.TalkServiceClient");
+    c.readReceipt.syncReasonEnumClass =
+        f.classUsing(
+            ClassMatcher.create().addInterface("org.apache.thrift.j"),
+            "AUTO_REPAIR",
+            "MANUAL_REPAIR",
+            "FULL_SYNC");
+    c.readReceipt.methodGetMessageReadRange =
+        f.methodOf(
+            "jp.naver.line.android.thrift.client.TalkServiceClient",
+            "java.util.List",
+            "java.util.List",
+            c.readReceipt.syncReasonEnumClass);
+    String readRangeClass = f.classUsing("Required field 'ranges' was not present! Struct: ");
+    c.readReceipt.readRangeChatIdField = f.thriftField(readRangeClass, "chatId");
+    c.readReceipt.readRangeMapField = f.thriftField(readRangeClass, "ranges");
+    String readRangeEntryClass = f.classUsing("TMessageReadRangeEntry(startMessageId:");
+    c.readReceipt.readRangeEntryStartField = f.thriftField(readRangeEntryClass, "startMessageId");
+    c.readReceipt.readRangeEntryEndField = f.thriftField(readRangeEntryClass, "endMessageId");
   }
 
   private static void userAgent(Finder f, LineVersion.Config c) {

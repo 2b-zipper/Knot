@@ -19,8 +19,8 @@ import java.util.List;
 
 public class MessageReadHistoryHook implements BaseHook {
 
-  // Repurposed only for non-Square own messages; Square chats keep the original item intact.
-  private static final String PLACEHOLDER_ITEM = "UNSEND_SQUARE_MESSAGE";
+  // Repurposed only for non-Square messages; Square chats keep the original item intact.
+  private static final String PLACEHOLDER_ITEM = "DELETE_SYSTEM_MESSAGE_FOR_SQUARE";
   private static final String ICON_DRAWABLE = "checks";
   private static final int ICON_ID = 0x64000011;
   private static final String APPCOMPAT_IMAGE_VIEW = "androidx.appcompat.widget.AppCompatImageView";
@@ -109,10 +109,10 @@ public class MessageReadHistoryHook implements BaseHook {
 
   private static boolean shouldInject(Object data, List<?> items, Object item) {
     if (data == null || item == null || items.contains(item)) return false;
-    if (!isMyMessage(data)) return false;
     String chatId = chatId(data);
-    // OpenChat (Square) IDs start with "m"; keep their native UNSEND_SQUARE_MESSAGE item intact.
+    // Keep Square's native DELETE_SYSTEM_MESSAGE_FOR_SQUARE item intact.
     if (chatId == null || chatId.startsWith("m")) return false;
+    if (!isMyMessage(data) && chatId.startsWith("u")) return false;
     return messageId(data) != null;
   }
 
@@ -164,7 +164,7 @@ public class MessageReadHistoryHook implements BaseHook {
                 String chatId = chatId(data);
                 String msgId = messageId(data);
                 if (chatId != null && msgId != null) {
-                  MessageReadSheet.show((Context) args[0], chatId, msgId);
+                  MessageReadSheet.show((Context) args[0], chatId, msgId, isMyMessage(data));
                 }
               }
               return kotlinUnit(cl);
