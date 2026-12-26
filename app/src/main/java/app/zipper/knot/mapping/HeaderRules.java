@@ -236,6 +236,24 @@ final class HeaderRules {
             squareAdScreenEnum,
             "java.lang.String",
             null);
+    c.ads.squareAdPositionEnumClass =
+        f.clsIn(
+            Finder.packageOf(c.ads.squareAdPlatformEnumClass),
+            ClassMatcher.create()
+                .superClass("java.lang.Enum")
+                .addField(FieldMatcher.create().name("HEADER"))
+                .addField(FieldMatcher.create().name("EMBEDDED")));
+    MethodMatcher squareAdPosMatcher =
+        sig("java.lang.Enum", "java.lang.String", null)
+            .addUsingField(
+                FieldMatcher.create()
+                    .declaredClass(c.ads.squareAdPositionEnumClass)
+                    .name("EMBEDDED"));
+    c.ads.squareAdPositionClass =
+        f.clsIn(
+            Finder.packageOf(c.ads.squareAdPlatformClass),
+            ClassMatcher.create().addMethod(squareAdPosMatcher));
+    c.ads.squareAdPositionMethod = f.method(c.ads.squareAdPositionClass, squareAdPosMatcher);
   }
 
   private static void agentI(Finder f, LineVersion.Config c) {
