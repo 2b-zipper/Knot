@@ -183,6 +183,9 @@ public class Main extends XposedModule {
     if (options.showScheduledMessage.enabled) {
       applyHook(new ScheduledMessageIndicatorHook(), lpparam);
     }
+    if (options.showMuteMessage.enabled) {
+      applyHook(new MuteMessageIndicatorHook(), lpparam);
+    }
     if (options.permanentHideChat.enabled) {
       applyHook(new PermanentHideChatHook(), lpparam);
       applyHook(new UnhideChatHook(), lpparam);

@@ -164,6 +164,9 @@
     <string name="opt_show_scheduled_message_desc">予約送信されたメッセージの時刻横に青い時計アイコンを表示します。タップすると予約作成日時を確認できます。</string>
     <string name="scheduled_message_toast">予約作成日時: %s</string>
     <string name="scheduled_message_toast_unknown">予約メッセージ</string>
+    <string name="opt_show_mute_message_label">ミュートメッセージにアイコンを表示</string>
+    <string name="opt_show_mute_message_desc">ミュート送信されたメッセージの時刻横に通知オフアイコンを表示します。</string>
+    <string name="mute_message_toast">ミュートメッセージ</string>
     <string name="opt_hide_ai_icon_permanently_label">トークルームのAgent iを永久に非表示</string>
     <string name="opt_hide_ai_icon_permanently_desc">トークルームのメッセージ入力欄に表示されるAgent iを常に非表示にします。通常は30日間のみ非表示にできますが、このオプションを有効にすると設定に関わらず永続的に非表示になります。</string>
     <string name="opt_open_url_in_default_browser_label">URLをデフォルトブラウザで開く</string>

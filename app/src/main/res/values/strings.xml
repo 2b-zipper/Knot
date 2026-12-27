@@ -184,6 +184,9 @@
     <string name="opt_show_scheduled_message_desc">Shows a blue clock icon next to the timestamp of scheduled messages. Tap it to view when it was scheduled.</string>
     <string name="scheduled_message_toast">Scheduled at: %s</string>
     <string name="scheduled_message_toast_unknown">Scheduled message</string>
+    <string name="opt_show_mute_message_label">Show icon on mute messages</string>
+    <string name="opt_show_mute_message_desc">Shows a muted bell icon next to the timestamp of messages sent silently.</string>
+    <string name="mute_message_toast">Mute message</string>
 
     <string name="opt_hide_ai_icon_permanently_label">Hide Agent i in chat rooms permanently</string>
     <string name="opt_hide_ai_icon_permanently_desc">Always hides the Agent i entry in the chat room message field. LINE normally only lets you hide it for 30 days; with this option it stays hidden regardless of that setting.</string>

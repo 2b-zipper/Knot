@@ -19,12 +19,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 import app.zipper.knot.LineVersion;
 import app.zipper.knot.Reflect;
+import java.util.EnumMap;
 
 public final class TimestampBadges {
 
   public enum Slot {
     UNSEND(0x7f7a0010),
-    SCHEDULED(0x7f7a0011);
+    SCHEDULED(0x7f7a0011),
+    MUTE(0x7f7a0015);
 
     final int tagId;
 
@@ -50,20 +52,17 @@ public final class TimestampBadges {
     }
   }
 
+  private static final Slot[] DISPLAY_ORDER_LEFT = {Slot.UNSEND, Slot.SCHEDULED, Slot.MUTE};
+  private static final Slot[] DISPLAY_ORDER_RIGHT = {Slot.MUTE, Slot.SCHEDULED, Slot.UNSEND};
+
   private static final class BadgeHolder {
     final LinearLayout wrapper;
-    final ImageView unsendView;
-    final ImageView scheduledView;
+    final EnumMap<Slot, ImageView> iconViews;
     boolean bubbleOnRight;
 
-    BadgeHolder(
-        LinearLayout wrapper,
-        ImageView unsendView,
-        ImageView scheduledView,
-        boolean bubbleOnRight) {
+    BadgeHolder(LinearLayout wrapper, EnumMap<Slot, ImageView> iconViews, boolean bubbleOnRight) {
       this.wrapper = wrapper;
-      this.unsendView = unsendView;
-      this.scheduledView = scheduledView;
+      this.iconViews = iconViews;
       this.bubbleOnRight = bubbleOnRight;
     }
   }
@@ -153,20 +152,15 @@ public final class TimestampBadges {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     tsLp.gravity = Gravity.CENTER_VERTICAL;
 
-    ImageView unsendView = createIconView(ctx);
-    ImageView scheduledView = createIconView(ctx);
-
-    if (bubbleOnRight) {
-      wrapper.addView(tsView, tsLp);
-      wrapper.addView(scheduledView);
-      wrapper.addView(unsendView);
-    } else {
-      wrapper.addView(unsendView);
-      wrapper.addView(scheduledView);
-      wrapper.addView(tsView, tsLp);
+    EnumMap<Slot, ImageView> iconViews = new EnumMap<>(Slot.class);
+    for (Slot slot : Slot.values()) {
+      iconViews.put(slot, createIconView(ctx));
     }
 
-    BadgeHolder holder = new BadgeHolder(wrapper, unsendView, scheduledView, bubbleOnRight);
+    wrapper.addView(tsView, tsLp);
+    addOrderedIconViews(wrapper, iconViews, bubbleOnRight);
+
+    BadgeHolder holder = new BadgeHolder(wrapper, iconViews, bubbleOnRight);
     tsView.setTag(HOLDER_TAG, holder);
     return holder;
   }
@@ -187,15 +181,22 @@ public final class TimestampBadges {
   }
 
   private static void render(TextView tsView) {
-    Entry unsend = (Entry) tsView.getTag(Slot.UNSEND.tagId);
-    Entry scheduled = (Entry) tsView.getTag(Slot.SCHEDULED.tagId);
+    EnumMap<Slot, Entry> entries = new EnumMap<>(Slot.class);
+    Entry firstEntry = null;
+    for (Slot slot : Slot.values()) {
+      Entry entry = (Entry) tsView.getTag(slot.tagId);
+      if (entry != null) {
+        entries.put(slot, entry);
+        if (firstEntry == null) firstEntry = entry;
+      }
+    }
+    int activeCount = entries.size();
     boolean bubbleOnRight = isBubbleOnRight(tsView);
     BadgeHolder holder = (BadgeHolder) tsView.getTag(HOLDER_TAG);
 
-    if (unsend == null && scheduled == null) {
+    if (activeCount == 0) {
       if (holder != null) {
-        bindIconView(holder.unsendView, null);
-        bindIconView(holder.scheduledView, null);
+        for (ImageView view : holder.iconViews.values()) bindIconView(view, null);
         updateTextMargins(tsView, 0, 0);
         clearClickListener(tsView);
       } else {
@@ -208,25 +209,20 @@ public final class TimestampBadges {
 
     holder = ensureHolder(tsView, bubbleOnRight);
     if (holder == null) {
-      Entry primary = unsend != null ? unsend : scheduled;
       tsView.setCompoundDrawables(
-          bubbleOnRight ? null : primary.icon, null, bubbleOnRight ? primary.icon : null, null);
+          bubbleOnRight ? null : firstEntry.icon,
+          null,
+          bubbleOnRight ? firstEntry.icon : null,
+          null);
       tsView.setCompoundDrawablePadding(dp(tsView.getContext(), 3));
-      bindClickToast(tsView, primary.toastText);
+      bindClickToast(tsView, firstEntry.toastText);
       return;
     }
 
     // Reorder only the icon views so tsView stays attached inside wrapper across rebinds
     if (holder.bubbleOnRight != bubbleOnRight) {
-      holder.wrapper.removeView(holder.unsendView);
-      holder.wrapper.removeView(holder.scheduledView);
-      if (bubbleOnRight) {
-        holder.wrapper.addView(holder.scheduledView);
-        holder.wrapper.addView(holder.unsendView);
-      } else {
-        holder.wrapper.addView(holder.unsendView, 0);
-        holder.wrapper.addView(holder.scheduledView, 1);
-      }
+      for (ImageView view : holder.iconViews.values()) holder.wrapper.removeView(view);
+      addOrderedIconViews(holder.wrapper, holder.iconViews, bubbleOnRight);
       holder.wrapper.setGravity(
           Gravity.CENTER_VERTICAL | (bubbleOnRight ? Gravity.END : Gravity.START));
       holder.bubbleOnRight = bubbleOnRight;
@@ -235,14 +231,25 @@ public final class TimestampBadges {
     int gapPx = dp(tsView.getContext(), TEXT_GAP_DP);
     updateTextMargins(tsView, bubbleOnRight ? 0 : gapPx, bubbleOnRight ? gapPx : 0);
 
-    bindIconView(holder.unsendView, unsend);
-    bindIconView(holder.scheduledView, scheduled);
+    for (Slot slot : Slot.values()) {
+      bindIconView(holder.iconViews.get(slot), entries.get(slot));
+    }
 
-    if (unsend != null && scheduled != null) {
-      clearClickListener(tsView);
+    if (activeCount == 1) {
+      bindClickToast(tsView, firstEntry.toastText);
     } else {
-      Entry single = unsend != null ? unsend : scheduled;
-      bindClickToast(tsView, single.toastText);
+      clearClickListener(tsView);
+    }
+  }
+
+  private static void addOrderedIconViews(
+      LinearLayout wrapper, EnumMap<Slot, ImageView> iconViews, boolean bubbleOnRight) {
+    if (bubbleOnRight) {
+      for (Slot slot : DISPLAY_ORDER_RIGHT) wrapper.addView(iconViews.get(slot));
+    } else {
+      for (int i = 0; i < DISPLAY_ORDER_LEFT.length; i++) {
+        wrapper.addView(iconViews.get(DISPLAY_ORDER_LEFT[i]), i);
+      }
     }
   }
 

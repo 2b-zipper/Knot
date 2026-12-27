@@ -369,14 +369,7 @@ public class LineDBUtils {
     if (isEmpty(chatId)) return null;
     try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
       if (db == null) return null;
-      long maxServerId = 0L;
-      try (Cursor cursor =
-          db.rawQuery(
-              "SELECT MAX(CAST(server_id AS INTEGER)) FROM chat_history"
-                  + " WHERE chat_id = ? AND server_id IS NOT NULL AND server_id != ''",
-              new String[] {chatId})) {
-        if (cursor.moveToFirst() && !cursor.isNull(0)) maxServerId = cursor.getLong(0);
-      }
+      long maxServerId = queryMaxServerId(db, chatId);
 
       Map<String, Long> scheduled = new HashMap<>();
       try (Cursor cursor =
@@ -434,6 +427,76 @@ public class LineDBUtils {
     } catch (NumberFormatException ignored) {
       return SCHEDULED_TIME_UNKNOWN;
     }
+  }
+
+  public static final class ChatMuteMessages {
+    public final long maxServerId;
+    public final Set<String> muteMessageIds;
+
+    public ChatMuteMessages(long maxServerId, Set<String> muteMessageIds) {
+      this.maxServerId = maxServerId;
+      this.muteMessageIds = muteMessageIds;
+    }
+  }
+
+  public static ChatMuteMessages loadChatMuteMessages(String chatId) {
+    if (isEmpty(chatId)) return null;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return null;
+      long maxServerId = queryMaxServerId(db, chatId);
+
+      Set<String> muteIds = new HashSet<>();
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT server_id, parameter FROM chat_history"
+                  + " WHERE chat_id = ? AND type = 1"
+                  + " AND (parameter LIKE '%NOTIFICATION_DISABLED' || char(9) || 'true%'"
+                  + " OR parameter LIKE '%PREMIUM_MUTE_MESSAGE' || char(9) || 'true%')",
+              new String[] {chatId})) {
+        while (cursor.moveToNext()) {
+          String serverId = cursor.getString(0);
+          if (!isEmpty(serverId) && isMuteMessageParameter(cursor.getString(1))) {
+            muteIds.add(serverId);
+          }
+        }
+      }
+      return new ChatMuteMessages(maxServerId, muteIds);
+    } catch (Throwable t) {
+      Knot.log("Knot: loadChatMuteMessages failed: " + t);
+      return null;
+    }
+  }
+
+  public static boolean isMuteMessage(String serverId) {
+    if (isEmpty(serverId)) return false;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return false;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT type, parameter FROM chat_history WHERE server_id = ? LIMIT 1",
+              new String[] {serverId})) {
+        if (!cursor.moveToFirst()) return false;
+        return cursor.getInt(0) == 1 && isMuteMessageParameter(cursor.getString(1));
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: isMuteMessage failed: " + t);
+      return false;
+    }
+  }
+
+  private static long queryMaxServerId(SQLiteDatabase db, String chatId) {
+    try (Cursor cursor =
+        db.rawQuery(
+            "SELECT MAX(CAST(server_id AS INTEGER)) FROM chat_history"
+                + " WHERE chat_id = ? AND server_id IS NOT NULL AND server_id != ''",
+            new String[] {chatId})) {
+      return cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getLong(0) : 0L;
+    }
+  }
+
+  private static boolean isMuteMessageParameter(String parameter) {
+    return "true".equals(extractParameterValue(parameter, "NOTIFICATION_DISABLED"))
+        || "true".equals(extractParameterValue(parameter, "PREMIUM_MUTE_MESSAGE"));
   }
 
   public static long resolveMessageCreatedTime(String serverId) {
