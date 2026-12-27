@@ -361,8 +361,7 @@ public class RemoveHeaderButtons implements BaseHook {
           });
       Knot.log("Knot: RemoveHeaderButtons hooked message context menu Agent i item.");
     } catch (Throwable t) {
-      Knot.log(
-          "Knot: RemoveHeaderButtons could not hook message context menu Agent i item: " + t);
+      Knot.log("Knot: RemoveHeaderButtons could not hook message context menu Agent i item: " + t);
     }
   }
 
