@@ -570,7 +570,7 @@ public class LineVersion {
       public String resNoServicesId = "home_tab_no_services_title";
 
       public String home26FeedTypePrefixes =
-          "HomeFeed,HomeContentsRecommendation,GlobalHomePage,GlobalHomeDefault,AdModel,HomePerformanceAd";
+          "HomeFeed,HomeContentsRecommendation,HomeActivityAiBriefing,HomeTopBanner,HomeTabLypRecommendation,GlobalHomePage,GlobalHomeDefault,GlobalHomeLoungeHoroscope,GlobalHomeRecommendedSticker,AdModel,HomePerformanceAd";
       public String home26ServiceTypePrefixes = "HomeServiceList,GlobalHomeServiceSection";
       public String home26LoadingMoreDataClass = "";
       public String home26ModuleBodyField = "";
@@ -587,6 +587,8 @@ public class LineVersion {
       public String home26FixedServiceCardClass = "";
       public String home26RecentServiceCardClass = "";
       public String home26CalendarCardClass = "";
+      public String home26ManualCardClass = "";
+      public String home26StickerCardClass = "";
     }
 
     public static class Chat {

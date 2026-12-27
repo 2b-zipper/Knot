@@ -13,6 +13,7 @@ import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -56,17 +57,14 @@ public class RemoveHomeContents implements BaseHook {
               if (id == View.NO_ID) return chain.proceed();
 
               if (id == recId && recId != 0) {
-                if (SettingsStore.get(
-                    config.removeHomeRecommendations.key,
-                    config.removeHomeRecommendations.enabled)) {
+                if (isRecommendationsHidden(config)) {
                   hideView(target);
                 }
                 return chain.proceed();
               }
 
               if (id == svcCarouselId && svcCarouselId != 0) {
-                if (SettingsStore.get(
-                    config.removeHomeServices.key, config.removeHomeServices.enabled)) {
+                if (isServicesHidden(config)) {
                   hideView(target);
                 }
                 return chain.proceed();
@@ -74,8 +72,7 @@ public class RemoveHomeContents implements BaseHook {
 
               if ((id == svcTitleId && svcTitleId != 0)
                   || (id == noServicesId && noServicesId != 0)) {
-                if (SettingsStore.get(
-                    config.removeHomeServices.key, config.removeHomeServices.enabled)) {
+                if (isServicesHidden(config)) {
                   ViewParent parent = target.getParent();
                   if (parent instanceof View) hideView((View) parent);
                 }
@@ -85,34 +82,28 @@ public class RemoveHomeContents implements BaseHook {
 
     hookHome26ModuleFiltering(config, lpparam);
     hookHomeFlexFiltering(config, lpparam);
-    hookHome26ServiceCards(config, lpparam);
+    hookHome26ActivityCards(config, lpparam);
   }
 
   private static void hookHome26ModuleFiltering(KnotConfig config, LoadParam lpparam) {
     LineVersion.Config cfg = LineVersion.get();
     if (cfg == null || cfg.home.home26LoadingMoreDataClass.isEmpty()) return;
     try {
+      Set<String> feedPrefixes = csvSet(cfg.home.home26FeedTypePrefixes);
+      Set<String> svcPrefixes = csvSet(cfg.home.home26ServiceTypePrefixes);
       Class<?> dataCls =
           Reflect.findClass(cfg.home.home26LoadingMoreDataClass, lpparam.classLoader);
       Knot.module
           .hook(findPageDataConstructor(dataCls))
           .intercept(
               chain -> {
-                Object[] args = chain.getArgs().toArray();
-
-                boolean feedOff =
-                    SettingsStore.get(
-                        config.removeHomeRecommendations.key,
-                        config.removeHomeRecommendations.enabled);
-                boolean svcOff =
-                    SettingsStore.get(
-                        config.removeHomeServices.key, config.removeHomeServices.enabled);
+                boolean feedOff = isRecommendationsHidden(config);
+                boolean svcOff = isServicesHidden(config);
                 if (!feedOff && !svcOff) return chain.proceed();
 
+                Object[] args = chain.getArgs().toArray();
                 List<?> modules = args[0] instanceof List ? (List<?>) args[0] : null;
                 if (modules != null && !modules.isEmpty()) {
-                  Set<String> feedPrefixes = csvSet(cfg.home.home26FeedTypePrefixes);
-                  Set<String> svcPrefixes = csvSet(cfg.home.home26ServiceTypePrefixes);
                   List<Object> filtered = new ArrayList<>();
                   boolean changed = false;
                   for (Object w : modules) {
@@ -157,9 +148,7 @@ public class RemoveHomeContents implements BaseHook {
             .intercept(
                 chain -> {
                   if (!homePages.contains(String.valueOf(chain.getArg(0)))
-                      || !SettingsStore.get(
-                          config.removeHomeRecommendations.key,
-                          config.removeHomeRecommendations.enabled)) {
+                      || !isRecommendationsHidden(config)) {
                     return chain.proceed();
                   }
                   Object[] args = chain.getArgs().toArray();
@@ -217,7 +206,7 @@ public class RemoveHomeContents implements BaseHook {
     return false;
   }
 
-  private static void hookHome26ServiceCards(KnotConfig config, LoadParam lpparam) {
+  private static void hookHome26ActivityCards(KnotConfig config, LoadParam lpparam) {
     LineVersion.Config cfg = LineVersion.get();
     if (cfg == null
         || cfg.home.home26FixedServiceCardClass.isEmpty()
@@ -228,6 +217,8 @@ public class RemoveHomeContents implements BaseHook {
       Class<?> fixed = Reflect.findClass(cfg.home.home26FixedServiceCardClass, cl);
       Class<?> recent = Reflect.findClass(cfg.home.home26RecentServiceCardClass, cl);
       Class<?> calendar = Reflect.findClass(cfg.home.home26CalendarCardClass, cl);
+      Class<?> manual = findClassOrNull(cfg.home.home26ManualCardClass, cl);
+      Class<?> sticker = findClassOrNull(cfg.home.home26StickerCardClass, cl);
       // The server sends the carousel as either one
       for (String holder :
           new String[] {cfg.home.home26ActivityCardClass, cfg.home.home26HybridCardClass}) {
@@ -239,35 +230,74 @@ public class RemoveHomeContents implements BaseHook {
               .hook(ctor)
               .intercept(
                   chain -> {
+                    boolean svcOff = isServicesHidden(config);
+                    boolean recOff = isRecommendationsHidden(config);
+                    if (!svcOff && !recOff) return chain.proceed();
+                    if (!(chain.getArg(0) instanceof List)) return chain.proceed();
                     Object[] args = chain.getArgs().toArray();
-                    if (!(args[0] instanceof List)
-                        || !SettingsStore.get(
-                            config.removeHomeServices.key, config.removeHomeServices.enabled)) {
-                      return chain.proceed();
+                    args[0] =
+                        filterActivityCards(
+                            (List<?>) args[0],
+                            fixed,
+                            recent,
+                            calendar,
+                            manual,
+                            sticker,
+                            svcOff,
+                            recOff);
+                    if (recOff
+                        && manual != null
+                        && args.length >= 3
+                        && args[2] instanceof LinkedHashMap) {
+                      args[2] = new LinkedHashMap<>();
                     }
-                    args[0] = withoutServices((List<?>) args[0], fixed, recent, calendar);
                     return chain.proceed(args);
                   });
         }
-        Knot.log("Knot: RemoveHomeContents HOME26 service cards hooked: " + holder);
+        Knot.log("Knot: RemoveHomeContents HOME26 activity cards hooked: " + holder);
       }
     } catch (Throwable t) {
-      Knot.log("Knot: RemoveHomeContents HOME26 service cards hook failed", t);
+      Knot.log("Knot: RemoveHomeContents HOME26 activity cards hook failed", t);
     }
   }
 
-  private static ArrayList<Object> withoutServices(
-      List<?> cards, Class<?> fixed, Class<?> recent, Class<?> calendar) {
+  private static ArrayList<Object> filterActivityCards(
+      List<?> cards,
+      Class<?> fixed,
+      Class<?> recent,
+      Class<?> calendar,
+      Class<?> manual,
+      Class<?> sticker,
+      boolean svcOff,
+      boolean recOff) {
     ArrayList<Object> kept = new ArrayList<>();
     boolean onlyCalendar = true;
     for (Object card : cards) {
-      if (fixed.isInstance(card) || recent.isInstance(card)) continue;
+      if (svcOff && isInstanceOfAny(card, fixed, recent)) continue;
+      if (recOff && isInstanceOfAny(card, manual, sticker)) continue;
       kept.add(card);
       onlyCalendar &= calendar.isInstance(card);
     }
     // The row keeps its height when no card draws, and calendar draws only with events
     if (kept.size() < cards.size() && onlyCalendar) kept.clear();
     return kept;
+  }
+
+  private static boolean isRecommendationsHidden(KnotConfig config) {
+    return SettingsStore.get(
+        config.removeHomeRecommendations.key, config.removeHomeRecommendations.enabled);
+  }
+
+  private static boolean isServicesHidden(KnotConfig config) {
+    return SettingsStore.get(config.removeHomeServices.key, config.removeHomeServices.enabled);
+  }
+
+  private static Class<?> findClassOrNull(String className, ClassLoader cl) {
+    return className == null || className.isEmpty() ? null : Reflect.findClass(className, cl);
+  }
+
+  private static boolean isInstanceOfAny(Object obj, Class<?> a, Class<?> b) {
+    return (a != null && a.isInstance(obj)) || (b != null && b.isInstance(obj));
   }
 
   private static void hideView(View target) {

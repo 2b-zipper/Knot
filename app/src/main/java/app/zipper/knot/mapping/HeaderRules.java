@@ -149,6 +149,10 @@ final class HeaderRules {
         f.classUsing(ClassMatcher.create().superClass(cardBase), "RecentlyUsedService(id=");
     c.home.home26CalendarCardClass =
         f.classUsing(ClassMatcher.create().superClass(cardBase), "Calendar(id=");
+    c.home.home26ManualCardClass =
+        f.classUsing(ClassMatcher.create().superClass(cardBase), "Manual(id=");
+    c.home.home26StickerCardClass =
+        f.classUsing(ClassMatcher.create().superClass(cardBase), "Sticker(id=");
 
     c.home26NavIcon.agentDrawableId = f.id("drawable", "home26_navi_top_agent");
     c.home26NavIcon.settingsDrawableId = f.id("drawable", "navi_top_setting");
