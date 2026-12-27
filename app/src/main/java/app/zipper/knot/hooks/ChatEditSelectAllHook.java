@@ -26,7 +26,9 @@ public class ChatEditSelectAllHook implements BaseHook {
   private static final String LAYOUT_BOTTOM_BUTTONS = "chat_ui_edit_mode_bottom_button";
   private static final String ID_TOGGLE_BUTTON = "chat_ui_edit_mode_bottom_option_toggle_button";
   private static final String ID_EXECUTION_BUTTON = "chat_ui_edit_mode_bottom_execution_button";
-  private static final String ID_MESSAGE_LIST = "chathistory_message_list";
+  private static final String[] ID_MESSAGE_LISTS = {
+    "chathistory_message_list", "message_recycler_view"
+  };
 
   private static final int[] STATE_PRESSED = {android.R.attr.state_pressed};
   private static final int[] STATE_SELECTED = {android.R.attr.state_selected};
@@ -127,7 +129,7 @@ public class ChatEditSelectAllHook implements BaseHook {
   private void handleSelectAll(TextView toggleBtn) {
     try {
       Context context = toggleBtn.getContext();
-      Selection selection = resolve(context);
+      Selection selection = resolve(toggleBtn);
       if (selection == null) {
         Knot.log("Knot SelectAll: provider not found");
         return;
@@ -150,7 +152,7 @@ public class ChatEditSelectAllHook implements BaseHook {
   private void updateButtonText(TextView toggleBtn) {
     try {
       Context context = toggleBtn.getContext();
-      Selection selection = resolve(context);
+      Selection selection = resolve(toggleBtn);
       if (selection == null) return;
 
       int selectedCount = selection.selectedCount();
@@ -263,8 +265,8 @@ public class ChatEditSelectAllHook implements BaseHook {
     return id == 0 ? fallback : res.getDimension(id);
   }
 
-  private Selection resolve(Context context) {
-    Object adapter = findAdapter(context);
+  private Selection resolve(View anchor) {
+    Object adapter = findAdapter(anchor);
     Object provider = findProvider(adapter);
     return provider == null ? null : new Selection(adapter, provider);
   }
@@ -319,25 +321,35 @@ public class ChatEditSelectAllHook implements BaseHook {
     return null;
   }
 
-  private static Object findAdapter(Context context) {
+  private static Object findAdapter(View anchor) {
+    Context context = anchor.getContext();
     Activity activity = resolveActivity(context);
-    if (activity == null) return null;
-    int listId =
-        context.getResources().getIdentifier(ID_MESSAGE_LIST, "id", context.getPackageName());
-    View recyclerView = activity.findViewById(listId);
-    if (recyclerView == null) return null;
-    try {
-      return Reflect.callMethod(recyclerView, "getAdapter");
-    } catch (Throwable t) {
-      return null;
+    View searchRoot =
+        activity != null && activity.getWindow() != null
+            ? activity.getWindow().getDecorView()
+            : anchor.getRootView();
+    if (searchRoot == null) return null;
+
+    Resources res = context.getResources();
+    String pkg = context.getPackageName();
+    for (String name : ID_MESSAGE_LISTS) {
+      int listId = res.getIdentifier(name, "id", pkg);
+      if (listId == 0) continue;
+      View recyclerView = searchRoot.findViewById(listId);
+      if (recyclerView == null) continue;
+      try {
+        Object adapter = Reflect.callMethod(recyclerView, "getAdapter");
+        if (adapter != null) return adapter;
+      } catch (Throwable ignored) {
+      }
     }
+    return null;
   }
 
   private static Activity resolveActivity(Context context) {
-    if (context instanceof Activity) return (Activity) context;
-    if (context instanceof ContextWrapper) {
-      Context base = ((ContextWrapper) context).getBaseContext();
-      if (base instanceof Activity) return (Activity) base;
+    while (context instanceof ContextWrapper) {
+      if (context instanceof Activity) return (Activity) context;
+      context = ((ContextWrapper) context).getBaseContext();
     }
     return null;
   }
