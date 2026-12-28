@@ -28,6 +28,7 @@ final class MessageRules {
     MessageRules::messageRow,
     MessageRules::incomingMessage,
     MessageRules::operations,
+    MessageRules::squareUnsend,
     MessageRules::premiumBlock
   };
 
@@ -353,6 +354,43 @@ final class MessageRules {
     c.unsend.operationParam3Field = f.thriftField(operation, "param3");
     String operationType = f.fieldType(operation, c.unsend.operationTypeField);
     c.unsend.methodOperationTypeValueOf = f.staticMethodOf(operationType, operationType, "int");
+  }
+
+  private static void squareUnsend(Finder f, LineVersion.Config c) {
+    LineVersion.Config.Unsend u = c.unsend;
+    u.squareUnsendTaskClass =
+        f.classUsing(
+            ClassMatcher.create().addMethod(MethodMatcher.create().name("invokeSuspend")),
+            "createdTimeMillis should be greater than 0. But it's ");
+    // The coroutine reads serverMessageId before senderDisplayName
+    MethodData invoke =
+        f.methodData(u.squareUnsendTaskClass, MethodMatcher.create().name("invokeSuspend"));
+    for (String field : Finder.reads(invoke, u.squareUnsendTaskClass)) {
+      if ("java.lang.String".equals(f.fieldType(u.squareUnsendTaskClass, field))) {
+        u.squareUnsendMessageIdField = field;
+        break;
+      }
+    }
+
+    String squareEvent = f.classUsing("SquareEvent(createdTime=", ", payload=");
+    u.squareEventPayloadField = f.propertyField(squareEvent, "payload");
+    String squareNotifiedDestroy = f.classUsing("NotifiedDestroyMessage(chatId=");
+    u.squareDestroyMessageIdField = f.propertyField(squareNotifiedDestroy, "messageId");
+    // NotifiedDestroyMessage.messageId has one external reader: its event processor
+    FieldData destroyMsgIdField =
+        f.fieldData(
+            squareNotifiedDestroy, FieldMatcher.create().name(u.squareDestroyMessageIdField));
+    if (destroyMsgIdField == null) return;
+    List<MethodData> externalReaders = new ArrayList<>();
+    for (MethodData reader : destroyMsgIdField.getReaders()) {
+      if (!squareNotifiedDestroy.equals(reader.getClassName())) externalReaders.add(reader);
+    }
+    MethodData handler = singleOrNull(externalReaders);
+    if (handler != null) {
+      u.squareDestroyHandlerClass = handler.getClassName();
+      u.methodSquareDestroyHandler = handler.getName();
+      u.squareDestroyEventField = f.fieldOf(handler.getClassName(), squareEvent);
+    }
   }
 
   private static void premiumBlock(Finder f, LineVersion.Config c) {

@@ -46,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.json.JSONObject;
 
 public class UnsendProtector implements BaseHook {
@@ -75,6 +76,7 @@ public class UnsendProtector implements BaseHook {
   private static volatile int tintedIndicatorPx;
   private static Toast currentToast;
   private static int timestampBindCount = 0;
+  private static volatile Object kotlinUnit;
 
   private static boolean isBlank(String s) {
     return s == null || s.isEmpty();
@@ -98,6 +100,8 @@ public class UnsendProtector implements BaseHook {
 
     hookMessageConverter(cfg, lpparam);
     hookOperationHandler(cfg, lpparam);
+    hookSquareUnsendTask(cfg, lpparam);
+    hookSquareDestroyHandler(cfg, lpparam);
     hookViewHolderBinding(cfg, lpparam);
     hookCarouselBinding(cfg, lpparam);
   }
@@ -305,6 +309,98 @@ public class UnsendProtector implements BaseHook {
     } catch (Throwable ignored) {
     }
     return null;
+  }
+
+  private void hookSquareUnsendTask(LineVersion.Config cfg, LoadParam lpparam) {
+    if (isBlank(cfg.unsend.squareUnsendTaskClass)
+        || isBlank(cfg.unsend.squareUnsendMessageIdField)) {
+      return;
+    }
+    try {
+      Class<?> taskClass = Reflect.findClass(cfg.unsend.squareUnsendTaskClass, lpparam.classLoader);
+      hookSquareSuspend(
+          Reflect.findMethodExact(taskClass, "invokeSuspend", Object.class),
+          lpparam.classLoader,
+          "square-unsend",
+          self -> stringField(self, cfg.unsend.squareUnsendMessageIdField));
+    } catch (Throwable t) {
+      Knot.log("Knot: Square unsend hook failed: " + t);
+    }
+  }
+
+  private void hookSquareDestroyHandler(LineVersion.Config cfg, LoadParam lpparam) {
+    if (isBlank(cfg.unsend.squareDestroyHandlerClass)
+        || isBlank(cfg.unsend.methodSquareDestroyHandler)
+        || isBlank(cfg.unsend.squareDestroyEventField)
+        || isBlank(cfg.unsend.squareEventPayloadField)
+        || isBlank(cfg.unsend.squareDestroyMessageIdField)) {
+      return;
+    }
+    try {
+      Class<?> handlerClass =
+          Reflect.findClass(cfg.unsend.squareDestroyHandlerClass, lpparam.classLoader);
+      for (Method m : handlerClass.getDeclaredMethods()) {
+        if (!m.getName().equals(cfg.unsend.methodSquareDestroyHandler)
+            || m.getParameterCount() != 1
+            || Modifier.isAbstract(m.getModifiers())) {
+          continue;
+        }
+        m.setAccessible(true);
+        hookSquareSuspend(
+            m, lpparam.classLoader, "square-destroy", self -> squareDestroyMessageId(self, cfg));
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: Square destroy hook failed: " + t);
+    }
+  }
+
+  private static void hookSquareSuspend(
+      Method method, ClassLoader cl, String source, Function<Object, String> messageIdOf) {
+    Knot.module
+        .hook(method)
+        .intercept(
+            chain -> {
+              if (isEnabled()) {
+                try {
+                  Object unit = kotlinUnit(cl);
+                  if (unit != null) {
+                    recordIfPresent(messageIdOf.apply(chain.getThisObject()), source);
+                    return unit;
+                  }
+                } catch (Throwable t) {
+                  Knot.log("Knot: Square hook error (" + source + "): " + t);
+                }
+              }
+              return chain.proceed();
+            });
+  }
+
+  private static String squareDestroyMessageId(Object handler, LineVersion.Config cfg) {
+    Object event = Reflect.getObjectField(handler, cfg.unsend.squareDestroyEventField);
+    if (event == null) return null;
+    Object payload = Reflect.getObjectField(event, cfg.unsend.squareEventPayloadField);
+    if (payload == null) return null;
+    return stringField(payload, cfg.unsend.squareDestroyMessageIdField);
+  }
+
+  private static String stringField(Object target, String fieldName) {
+    Object value = Reflect.getObjectField(target, fieldName);
+    return value instanceof String ? (String) value : null;
+  }
+
+  private static Object kotlinUnit(ClassLoader cl) {
+    Object cached = kotlinUnit;
+    if (cached != null) return cached;
+    try {
+      LineVersion.Config.Kotlin kotlin = LineVersion.get().kotlin;
+      Object instance =
+          Reflect.getStaticObjectField(
+              Reflect.findClass(kotlin.unitClass, cl), kotlin.fieldUnitInstance);
+      kotlinUnit = instance;
+      return instance;
+    } catch (Throwable t) {
+      return null;
+    }
   }
 
   private static void recordIfPresent(String msgId, String source) {

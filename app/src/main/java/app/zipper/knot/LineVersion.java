@@ -510,6 +510,14 @@ public class LineVersion {
       public String incomingMessageParamsMapField = "";
       public String incomingMessageTypeEnumClass = "";
       public String handlerSuccessResultClass = "";
+
+      public String squareUnsendTaskClass = "";
+      public String squareUnsendMessageIdField = "";
+      public String squareDestroyHandlerClass = "";
+      public String methodSquareDestroyHandler = "";
+      public String squareDestroyEventField = "";
+      public String squareEventPayloadField = "";
+      public String squareDestroyMessageIdField = "";
     }
 
     public static class Thrift {
