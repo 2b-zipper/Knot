@@ -212,7 +212,19 @@ final class SettingsPickers {
         });
   }
 
-  static void forceFcmRegistration(Context ctx) {
+  static void confirmFcmRegistration(Context ctx, KnotSettingsDialog dialog) {
+    SettingsDialogs.showConfirm(
+        dialog.dialogContext(),
+        ModuleResources.get(R.string.opt_fcm_force_registration_label),
+        ModuleResources.get(R.string.fcm_force_registration_confirm),
+        ModuleResources.get(R.string.fcm_force_registration_ok),
+        ModuleResources.get(R.string.settings_cancel),
+        false,
+        () -> forceFcmRegistration(ctx),
+        null);
+  }
+
+  private static void forceFcmRegistration(Context ctx) {
     toast(
         ctx,
         FcmFixHook.requestFcmTokenRefresh(ctx.getClassLoader())

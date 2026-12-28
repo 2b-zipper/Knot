@@ -357,7 +357,7 @@ public final class SettingsPage {
             SettingsPickers.reactionTargetLabel(),
             v -> SettingsPickers.openReactionTargetPicker(ctx, dialog, item));
       } else if (item == Main.options.fcmForceRegistration) {
-        addPickerRow(item, v -> SettingsPickers.forceFcmRegistration(ctx));
+        addActionRow(item, v -> SettingsPickers.confirmFcmRegistration(ctx, dialog));
       } else {
         addToggleRow(item);
       }
@@ -366,8 +366,8 @@ public final class SettingsPage {
     }
   }
 
-  private void addPickerRow(KnotConfig.Item item, View.OnClickListener onClick) {
-    addPickerRow(item, null, onClick);
+  private void addActionRow(KnotConfig.Item item, View.OnClickListener onClick) {
+    addItemRow(item, null, false, onClick);
   }
 
   private void addFileRow(KnotConfig.Item item, String fileName, Runnable pick, Runnable clear) {
@@ -422,7 +422,12 @@ public final class SettingsPage {
 
   private void addPickerRow(
       KnotConfig.Item item, CharSequence value, View.OnClickListener onClick) {
-    View row =
+    addItemRow(item, value, true, onClick);
+  }
+
+  private void addItemRow(
+      KnotConfig.Item item, CharSequence value, boolean showArrow, View.OnClickListener onClick) {
+    SettingsViews.Row builder =
         row()
             .title(item.label())
             .description(item.description())
@@ -431,8 +436,9 @@ public final class SettingsPage {
             .onClick(
                 v -> {
                   if (!isDisabled(item)) onClick.onClick(v);
-                })
-            .add();
+                });
+    if (!showArrow) builder.noArrow();
+    View row = builder.add();
     if (row == null || !hasDependency(item)) return;
     Runnable refreshState = () -> row.setAlpha(isDisabled(item) ? 0.5f : 1.0f);
     dialog.addStateRefresher(refreshState);

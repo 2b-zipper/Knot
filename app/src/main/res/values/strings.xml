@@ -273,6 +273,8 @@
     <string name="opt_fcm_force_registration_desc">Requests a new FCM token for LINE when notifications are not arriving.</string>
     <string name="fcm_force_registration_started">Started re-registering the FCM token</string>
     <string name="fcm_force_registration_failed">Could not start FCM token re-registration</string>
+    <string name="fcm_force_registration_confirm">Fetches and re-registers a fresh FCM token. You don\'t need to run this if notifications are arriving normally.</string>
+    <string name="fcm_force_registration_ok">Re-register</string>
     <string name="opt_line_foreground_keep_alive_label">Always run LINE as a foreground service</string>
     <string name="opt_line_foreground_keep_alive_desc">Keeps LINE running in the background. May increase battery use.</string>
     <string name="opt_disable_custom_ringback_label">Disable others\' custom ringback tones</string>

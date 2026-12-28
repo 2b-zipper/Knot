@@ -238,6 +238,8 @@
     <string name="opt_fcm_force_registration_desc">通知されない場合に、LINEのFCMトークンを再取得します。</string>
     <string name="fcm_force_registration_started">FCMトークンの再登録を開始しました</string>
     <string name="fcm_force_registration_failed">FCMトークンの再登録を開始できませんでした</string>
+    <string name="fcm_force_registration_confirm">FCMトークンを再取得して再登録します。通知が正常に届いている場合は実行する必要はありません。</string>
+    <string name="fcm_force_registration_ok">再登録</string>
     <string name="opt_line_foreground_keep_alive_label">LINEを常にフォアグラウンドサービス化する</string>
     <string name="opt_line_foreground_keep_alive_desc">LINEをバックグラウンドで常駐させます。バッテリー使用量が増加する可能性があります。</string>
     <string name="opt_disable_custom_ringback_label">相手の呼出音を無効化</string>

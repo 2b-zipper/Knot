@@ -238,6 +238,8 @@
     <string name="opt_fcm_force_registration_desc">在收不到通知時，重新取得LINE的FCM權杖。</string>
     <string name="fcm_force_registration_started">已開始重新註冊FCM權杖</string>
     <string name="fcm_force_registration_failed">無法開始重新註冊FCM權杖</string>
+    <string name="fcm_force_registration_confirm">將重新取得並重新註冊FCM權杖。若通知正常送達，則無需執行此操作。</string>
+    <string name="fcm_force_registration_ok">重新註冊</string>
     <string name="opt_line_foreground_keep_alive_label">讓LINE常駐為前景服務</string>
     <string name="opt_line_foreground_keep_alive_desc">讓LINE在背景常駐執行。耗電量可能會增加。</string>
     <string name="opt_disable_custom_ringback_label">停用對方的來電答鈴</string>
