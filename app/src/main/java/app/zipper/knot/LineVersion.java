@@ -566,6 +566,13 @@ public class LineVersion {
       public String homeTabAdEnabledMethod = "";
       public String chatTabConfigClass = "";
       public String chatTabAdEnabledMethod = "";
+
+      @Since("26.14.0")
+      public String calendarConfigClass = "";
+
+      @Since("26.14.0")
+      public String calendarAdEnabledMethod = "";
+
       public String keyboardBannerRepoClass = "";
       public String keyboardBannerListMethod = "";
       public String keyboardBannerListParam = "";

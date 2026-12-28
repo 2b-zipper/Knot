@@ -30,6 +30,7 @@ public class RemoveAds implements BaseHook {
     hookSmartChannel(lpparam, cfg);
     hookAdRcDisabled(lpparam, cfg.ads.homeTabConfigClass, cfg.ads.homeTabAdEnabledMethod);
     hookAdRcDisabled(lpparam, cfg.ads.chatTabConfigClass, cfg.ads.chatTabAdEnabledMethod);
+    hookAdRcDisabled(lpparam, cfg.ads.calendarConfigClass, cfg.ads.calendarAdEnabledMethod);
     hookKeyboardBanner(lpparam, cfg);
     hookEntryBanner(lpparam, cfg);
     hookSquareAdDisabled(lpparam, cfg);

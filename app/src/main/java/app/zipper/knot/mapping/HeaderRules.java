@@ -196,6 +196,10 @@ final class HeaderRules {
     c.ads.chatTabAdEnabledMethod =
         f.getter(
             c.ads.chatTabConfigClass, f.propertyField(c.ads.chatTabConfigClass, "isAdRcEnabled"));
+    c.ads.calendarConfigClass = f.classUsing("CalendarConfiguration(isEnabled=", ", isAdEnabled=");
+    c.ads.calendarAdEnabledMethod =
+        f.getter(
+            c.ads.calendarConfigClass, f.propertyField(c.ads.calendarConfigClass, "isAdEnabled"));
 
     String keyboardRepoIface =
         Finder.outer(
