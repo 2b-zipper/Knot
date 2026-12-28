@@ -21,6 +21,7 @@ import app.zipper.knot.R;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.RestartActivity;
 import app.zipper.knot.SettingsStore;
+import app.zipper.knot.hooks.LineForegroundKeepAliveHook;
 import app.zipper.knot.hooks.PermanentHideChatHook;
 import app.zipper.knot.hooks.SettingsUIInjector;
 import app.zipper.knot.ui.DebugMenu;
@@ -234,6 +235,7 @@ public final class KnotSettingsDialog {
   void onItemToggled() {
     for (Runnable r : stateRefreshers) r.run();
     DebugMenu.refreshRegistration();
+    LineForegroundKeepAliveHook.syncState();
     if (!showingSearchPage) {
       searchPage = null;
       searchPageQuery = "";
@@ -242,6 +244,7 @@ public final class KnotSettingsDialog {
 
   void onConfigChanged() {
     DebugMenu.refreshRegistration();
+    LineForegroundKeepAliveHook.syncState();
     reloadItems();
   }
 

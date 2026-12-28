@@ -250,9 +250,7 @@ public class Main extends XposedModule {
     if (options.notificationMarkAsRead.enabled) {
       applyHook(new NotificationMarkReadHook(), lpparam);
     }
-    if (options.lineForegroundKeepAlive.enabled) {
-      applyHook(new LineForegroundKeepAliveHook(), lpparam);
-    }
+    applyHook(new LineForegroundKeepAliveHook(), lpparam);
     applyHook(new GmsAvailabilityHook(), lpparam);
     applyHook(new GoogleSignInRedirectHook(), lpparam);
     if (options.experimentalFcmFix.enabled) applyHook(new FcmFixHook(), lpparam);
