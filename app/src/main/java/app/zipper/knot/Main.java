@@ -173,6 +173,9 @@ public class Main extends XposedModule {
     if (options.longVideo.enabled) later.add(LongVideoHook::new);
     if (options.searchByMember.enabled) later.add(SearchByMemberHook::new);
     if (options.keywordAssistInSearchBar.enabled) later.add(KeywordAssistInSearchBarHook::new);
+    if (options.keywordAssistLypPath.enabled) {
+      applyHook(new KeywordAssistLypPathHook(), lpparam);
+    }
     if (options.searchMin1Char.enabled) {
       later.add(SearchMin1CharHook::new);
       later.add(SearchResultCountHook::new);

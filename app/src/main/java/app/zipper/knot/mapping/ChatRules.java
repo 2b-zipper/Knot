@@ -280,5 +280,29 @@ final class ChatRules {
             ClassMatcher.create()
                 .superClass("android.widget.FrameLayout")
                 .addMethod(MethodMatcher.create().name("setOnPopupAction")));
+
+    c.keywordAssist.aiConfigClass =
+        f.classUsing("AiConfiguration(mid=", ", isAgentiSubscriptionEnabled=");
+    c.keywordAssist.methodIsAgentiSubscriptionEnabled =
+        f.getter(
+            c.keywordAssist.aiConfigClass,
+            f.propertyField(c.keywordAssist.aiConfigClass, "isAgentiSubscriptionEnabled"));
+
+    MethodMatcher eligibility =
+        MethodMatcher.create()
+            .returnType("java.lang.Enum")
+            .addUsingField(FieldMatcher.create().name("ALLOWED"))
+            .addUsingField(FieldMatcher.create().name("NOT_ALLOWED"))
+            .addUsingField(FieldMatcher.create().name("CHECK_FAILED"));
+    c.keywordAssist.inChatEligibilityMethod = f.method(c.chat.searchPresenterClass, eligibility);
+    c.keywordAssist.globalSearchViewModelClass =
+        f.cls(
+            ClassMatcher.create()
+                .addField(
+                    FieldMatcher.create()
+                        .type(
+                            "com.linecorp.line.search.impl.model.result.collapse.SearchResultCollapseState")));
+    c.keywordAssist.globalSearchEligibilityMethod =
+        f.method(c.keywordAssist.globalSearchViewModelClass, eligibility);
   }
 }

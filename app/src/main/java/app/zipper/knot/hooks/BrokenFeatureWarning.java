@@ -153,6 +153,7 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.searchByMember, SearchByMemberHook.class);
     add(f, o.searchMin1Char, SearchMin1CharHook.class, SearchResultCountHook.class);
     add(f, o.keywordAssistInSearchBar, KeywordAssistInSearchBarHook.class);
+    add(f, o.keywordAssistLypPath, KeywordAssistLypPathHook.class);
     add(f, o.showSecondsInChatTime, ChatTimestampSeconds.class);
     add(f, o.selectAllInEditMode, ChatEditSelectAllHook.class);
     add(f, o.hideAiIconPermanently, HideAiIconPermanently.class);
