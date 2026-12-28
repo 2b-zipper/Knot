@@ -173,6 +173,14 @@ public class LineVersion {
       public String methodIsDarkTheme = "";
       public String methodThemeMode = "";
       public String methodIsDefaultTheme = "";
+      public String scheduledMessageActivityClass =
+          "com.linecorp.line.chat.ui.impl.message.schedule.activity.ScheduledMessageActivity";
+
+      @Since("26.15.0")
+      public String scheduledMessageThemeManagerClass = "";
+
+      @Since("26.15.0")
+      public String scheduledMessageThemeDelegateField = "";
     }
 
     public static class HomeTab {

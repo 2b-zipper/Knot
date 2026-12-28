@@ -413,6 +413,16 @@ final class MediaRules {
                     ClassMatcher.create()
                         .addField(FieldMatcher.create().name("LIGHT"))
                         .addField(FieldMatcher.create().name("DARK"))));
+    String themeManager = Finder.outer(f.returnType(manager, c.nightMode.methodThemeMode));
+    if (!themeManager.isEmpty()) {
+      c.nightMode.scheduledMessageThemeManagerClass =
+          f.cls(
+              ClassMatcher.create()
+                  .addInterface(themeManager)
+                  .addField(FieldMatcher.create().type(themeManager)));
+      c.nightMode.scheduledMessageThemeDelegateField =
+          f.fieldOf(c.nightMode.scheduledMessageThemeManagerClass, themeManager);
+    }
 
     // LINE sets AppCompat's default night mode from its ConfigureNightModeTask
     MethodMatcher applyNightMode = sig("void", "boolean").modifiers(Modifier.STATIC);
