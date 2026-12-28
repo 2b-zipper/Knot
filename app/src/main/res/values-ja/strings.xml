@@ -239,7 +239,7 @@
     <string name="fcm_force_registration_started">FCMトークンの再登録を開始しました</string>
     <string name="fcm_force_registration_failed">FCMトークンの再登録を開始できませんでした</string>
     <string name="opt_line_foreground_keep_alive_label">LINEを常にフォアグラウンドサービス化する</string>
-    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCM Fixがタスクキル後も動作します。非root環境で通知されない問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
+    <string name="opt_line_foreground_keep_alive_desc">LINEをバックグラウンドで常駐させます。バッテリー使用量が増加する可能性があります。</string>
     <string name="opt_disable_custom_ringback_label">相手の呼出音を無効化</string>
     <string name="opt_disable_custom_ringback_desc">発信時に、相手が設定した曲ではなくデフォルトの呼出音を流します。</string>
     <string name="opt_use_custom_ringtone_label">着信音を差し替える</string>

@@ -239,7 +239,7 @@
     <string name="fcm_force_registration_started">已開始重新註冊FCM權杖</string>
     <string name="fcm_force_registration_failed">無法開始重新註冊FCM權杖</string>
     <string name="opt_line_foreground_keep_alive_label">讓LINE常駐為前景服務</string>
-    <string name="opt_line_foreground_keep_alive_desc">耗電量可能增加，但FCM Fix在應用程式被關閉後仍可運作。有助於迴避非root環境下收不到通知的問題。更新Knot時可能需要強制停止或暫停。</string>
+    <string name="opt_line_foreground_keep_alive_desc">讓LINE在背景常駐執行。耗電量可能會增加。</string>
     <string name="opt_disable_custom_ringback_label">停用對方的來電答鈴</string>
     <string name="opt_disable_custom_ringback_desc">撥打電話時，播放預設來電答鈴，而非對方設定的歌曲。</string>
     <string name="opt_use_custom_ringtone_label">使用自訂鈴聲</string>

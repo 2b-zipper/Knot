@@ -274,7 +274,7 @@
     <string name="fcm_force_registration_started">Started re-registering the FCM token</string>
     <string name="fcm_force_registration_failed">Could not start FCM token re-registration</string>
     <string name="opt_line_foreground_keep_alive_label">Always run LINE as a foreground service</string>
-    <string name="opt_line_foreground_keep_alive_desc">May increase battery use, but keeps FCM Fix working after the task is killed. Useful when notifications stop arriving on non-rooted devices. You may need to force stop or pause it when updating Knot.</string>
+    <string name="opt_line_foreground_keep_alive_desc">Keeps LINE running in the background. May increase battery use.</string>
     <string name="opt_disable_custom_ringback_label">Disable others\' custom ringback tones</string>
     <string name="opt_disable_custom_ringback_desc">When you call someone, plays the default ringback tone instead of the song they set.</string>
     <string name="opt_use_custom_ringtone_label">Use a custom ringtone</string>
