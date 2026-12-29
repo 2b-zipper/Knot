@@ -11,6 +11,8 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,8 +46,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.json.JSONObject;
 
@@ -63,8 +72,25 @@ public class UnsendProtector implements BaseHook {
   private static final int BADGE_PADDING_DP = 4;
   private static final int BADGE_MARGIN_DP = 6;
   private static final int BADGE_COLOR = 0x80000000;
+  private static final int UNSEND_BIND_GEN_TAG = 0x7f7a0024;
+  private static final long SAVE_RETRY_DELAY_MS = 5000L;
+  private static final int SAVE_MAX_RETRIES = 3;
+  private static final Object stateLock = new Object();
   private static final Map<String, String> unsendEvents = new ConcurrentHashMap<>();
   private static volatile boolean historyLoaded;
+  private static volatile Uri loadedTreeUri;
+  private static Uri activeTreeUri;
+  private static boolean dirty = false;
+  private static int retryCount = 0;
+  private static ScheduledFuture<?> pendingRetry = null;
+  private static final AtomicBoolean savePending = new AtomicBoolean(false);
+  private static final ScheduledExecutorService historyExecutor =
+      Executors.newSingleThreadScheduledExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-UnsendHistory");
+            t.setDaemon(true);
+            return t;
+          });
   private static final Map<String, WeakReference<TextView>> timestampViews =
       new ConcurrentHashMap<>();
   private static final Map<Class<?>, List<Field>> listFieldsByClass = new ConcurrentHashMap<>();
@@ -89,12 +115,14 @@ public class UnsendProtector implements BaseHook {
 
   // Messages kept while the option was on stay in the chat after it is turned off
   private static boolean shouldMark() {
-    return isEnabled() || !events().isEmpty();
+    return isEnabled() || !historyLoaded || !events().isEmpty();
   }
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
-    new Thread(UnsendProtector::loadHistory, "Knot-UnsendHistory").start();
+    SettingsStore.registerFlushHook(UnsendProtector::flushAsync);
+    SettingsStore.registerDirChangeListener(UnsendProtector::onDirChanged);
+    historyExecutor.execute(UnsendProtector::loadHistory);
 
     LineVersion.Config cfg = LineVersion.get();
 
@@ -426,36 +454,142 @@ public class UnsendProtector implements BaseHook {
     updateImageBadges(row, (List<?>) row.getTag(CHILD_IDS_TAG));
   }
 
-  // Loaded in the background at startup; the first reader waits for it
+  // Never block the UI thread during cold-start row binds; loadHistory runs on historyExecutor
   private static Map<String, String> events() {
-    if (!historyLoaded) loadHistory();
     return unsendEvents;
   }
 
-  private static synchronized void loadHistory() {
-    if (historyLoaded) return;
-    try {
-      JSONObject json = SettingsStore.loadUnsendHistory();
-      Iterator<String> keys = json.keys();
-      while (keys.hasNext()) {
-        String id = keys.next();
-        unsendEvents.put(id, json.getString(id));
-      }
-    } catch (Exception e) {
-      Knot.log("Knot: Unsend history load error: " + e);
+  private static void syncActiveTreeLocked(Uri current) {
+    if (activeTreeUri != null && !activeTreeUri.equals(current)) {
+      unsendEvents.clear();
+      historyLoaded = false;
+      loadedTreeUri = null;
+      dirty = false;
+      retryCount = 0;
+      cancelRetryLocked();
     }
-    historyLoaded = true;
+    activeTreeUri = current;
   }
 
-  private static synchronized void persistUnsendEvent(String msgId, String timestamp) {
-    events().put(msgId, timestamp);
-    try {
-      JSONObject json = new JSONObject();
-      for (Map.Entry<String, String> entry : unsendEvents.entrySet())
-        json.put(entry.getKey(), entry.getValue());
-      SettingsStore.saveUnsendHistory(json);
-    } catch (Exception e) {
-      Knot.log("Knot: Unsend history save error: " + e);
+  private static void cancelRetryLocked() {
+    if (pendingRetry != null) {
+      pendingRetry.cancel(false);
+      pendingRetry = null;
+    }
+  }
+
+  private static void scheduleRetryLocked() {
+    if (retryCount >= SAVE_MAX_RETRIES) return;
+    cancelRetryLocked();
+    retryCount++;
+    pendingRetry =
+        historyExecutor.schedule(
+            UnsendProtector::saveIfDirty, SAVE_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+  }
+
+  private static void onDirChanged() {
+    synchronized (stateLock) {
+      syncActiveTreeLocked(SettingsStore.currentTreeUri());
+    }
+    historyExecutor.execute(UnsendProtector::loadHistory);
+  }
+
+  private static void loadHistory() {
+    Uri tree = SettingsStore.currentTreeUri();
+    if (tree == null) return;
+    synchronized (stateLock) {
+      if (historyLoaded && tree.equals(loadedTreeUri)) return;
+    }
+    JSONObject json = SettingsStore.loadUnsendHistoryOrNull(tree);
+    if (json == null) return;
+    boolean loadedAny = false;
+    boolean shouldFlush;
+    synchronized (stateLock) {
+      if (!tree.equals(SettingsStore.currentTreeUri())) return;
+      syncActiveTreeLocked(tree);
+      if (historyLoaded && tree.equals(loadedTreeUri)) return;
+      try {
+        Iterator<String> keys = json.keys();
+        while (keys.hasNext()) {
+          String id = keys.next();
+          String saved = json.getString(id);
+          String prev = unsendEvents.put(id, saved);
+          if (!saved.equals(prev)) loadedAny = true;
+        }
+      } catch (Exception e) {
+        Knot.log("Knot: Unsend history load error: " + e);
+        return;
+      }
+      loadedTreeUri = tree;
+      historyLoaded = true;
+      shouldFlush = dirty;
+    }
+    if (loadedAny) refreshVisibleUnsendMarks();
+    if (shouldFlush) scheduleSave();
+  }
+
+  private static void refreshVisibleUnsendMarks() {
+    for (Map.Entry<String, WeakReference<TextView>> entry : timestampViews.entrySet()) {
+      String msgId = entry.getKey();
+      if (!unsendEvents.containsKey(msgId)) continue;
+      TextView tsView = entry.getValue().get();
+      if (tsView != null) tsView.post(() -> refreshUnsendMarks(tsView, msgId));
+    }
+  }
+
+  public static Future<?> flushAsync() {
+    return historyExecutor.submit(UnsendProtector::saveIfDirty);
+  }
+
+  private static void persistUnsendEvent(String msgId, String timestamp) {
+    synchronized (stateLock) {
+      syncActiveTreeLocked(SettingsStore.currentTreeUri());
+      unsendEvents.put(msgId, timestamp);
+      dirty = true;
+      retryCount = 0;
+      cancelRetryLocked();
+    }
+    scheduleSave();
+  }
+
+  private static void scheduleSave() {
+    if (!savePending.compareAndSet(false, true)) return;
+    historyExecutor.execute(UnsendProtector::saveIfDirty);
+  }
+
+  private static void saveIfDirty() {
+    savePending.set(false);
+    loadHistory();
+    Uri tree;
+    JSONObject snapshot;
+    synchronized (stateLock) {
+      if (!dirty) return;
+      if (!historyLoaded) {
+        if (SettingsStore.currentTreeUri() != null) scheduleRetryLocked();
+        return;
+      }
+      tree = loadedTreeUri;
+      if (tree == null || !tree.equals(SettingsStore.currentTreeUri())) return;
+      cancelRetryLocked();
+      snapshot = new JSONObject();
+      try {
+        for (Map.Entry<String, String> entry : unsendEvents.entrySet()) {
+          snapshot.put(entry.getKey(), entry.getValue());
+        }
+      } catch (Exception e) {
+        Knot.log("Knot: Unsend history encode error: " + e);
+        return;
+      }
+      dirty = false;
+    }
+    boolean ok = SettingsStore.saveUnsendHistory(tree, snapshot);
+    synchronized (stateLock) {
+      if (ok) {
+        if (tree.equals(loadedTreeUri)) retryCount = 0;
+      } else if (tree.equals(loadedTreeUri) && tree.equals(SettingsStore.currentTreeUri())) {
+        dirty = true;
+        scheduleRetryLocked();
+      }
     }
   }
 
@@ -567,9 +701,15 @@ public class UnsendProtector implements BaseHook {
     TimestampBadges.setBubbleOnRight(
         tsView, TimestampBadges.resolveBubbleOnRight(commonData, cfg, tsView));
 
+    Object prevGenObj = tsView.getTag(UNSEND_BIND_GEN_TAG);
+    int nextGen = prevGenObj instanceof Integer ? ((Integer) prevGenObj) + 1 : 1;
+    tsView.setTag(UNSEND_BIND_GEN_TAG, nextGen);
+
     clearTimestampViewMapping(tsView);
-    resetViewProperties(tsView);
-    if (msgIds.isEmpty()) return;
+    if (msgIds.isEmpty()) {
+      resetViewProperties(tsView);
+      return;
+    }
 
     tsView.setTag(TIMESTAMP_MSG_ID_TAG, msgIds);
     for (String msgId : msgIds) timestampViews.put(msgId, new WeakReference<>(tsView));
@@ -579,6 +719,8 @@ public class UnsendProtector implements BaseHook {
     // Multiple images are marked on each image instead of the timestamp
     if (childIds.isEmpty() && rowId != null && events().containsKey(rowId)) {
       applyUnsendIndicator(tsView, root.getContext(), rowId);
+    } else {
+      resetViewProperties(tsView);
     }
   }
 
@@ -772,13 +914,20 @@ public class UnsendProtector implements BaseHook {
     final int targetPx = dp(context, INDICATOR_DP);
 
     Bitmap colored = resolveTintedIndicator(targetPx);
-    if (colored == null) return;
+    if (colored == null) {
+      resetViewProperties(tsView);
+      return;
+    }
     final BitmapDrawable draw = new BitmapDrawable(tsView.getResources(), colored);
     draw.setBounds(0, 0, targetPx, targetPx);
 
+    final Object expectedGen = tsView.getTag(UNSEND_BIND_GEN_TAG);
     tsView.post(
         () -> {
-          if (!isBoundTo(tsView, msgId)) return;
+          if (!isBoundTo(tsView, msgId)
+              || !Objects.equals(expectedGen, tsView.getTag(UNSEND_BIND_GEN_TAG))) {
+            return;
+          }
           String time = events().get(msgId);
           String toastText =
               time != null ? ModuleResources.get(R.string.unset_time_prefix) + time : null;
@@ -818,6 +967,10 @@ public class UnsendProtector implements BaseHook {
   }
 
   private static void resetViewProperties(final TextView tsView) {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      TimestampBadges.clear(tsView, TimestampBadges.Slot.UNSEND);
+      return;
+    }
     tsView.post(() -> TimestampBadges.clear(tsView, TimestampBadges.Slot.UNSEND));
   }
 

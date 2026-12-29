@@ -5,6 +5,7 @@ import static app.zipper.knot.ui.settings.SettingsViews.dp;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
+import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
 import app.zipper.knot.Knot;
@@ -15,6 +16,8 @@ import app.zipper.knot.Reflect;
 import app.zipper.knot.utils.TimestampBadges;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +27,7 @@ import java.util.concurrent.Executors;
 abstract class MessageIndicatorHook<T> implements BaseHook {
 
   private static final int INDICATOR_DP = 14;
+  private static final int MAX_CACHE_SIZE = 4096;
   private static final ExecutorService executor =
       Executors.newSingleThreadExecutor(
           r -> {
@@ -32,7 +36,16 @@ abstract class MessageIndicatorHook<T> implements BaseHook {
             return t;
           });
 
-  private final Map<String, T> cache = new ConcurrentHashMap<>();
+  private final Map<String, T> positiveCache = new ConcurrentHashMap<>();
+  private final Set<String> absentCache =
+      Collections.newSetFromMap(
+          Collections.synchronizedMap(
+              new LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                  return size() > MAX_CACHE_SIZE;
+                }
+              }));
   private final Set<String> preloadedChats = ConcurrentHashMap.newKeySet();
   private final Map<String, Long> chatMaxServerId = new ConcurrentHashMap<>();
   private volatile Bitmap cachedIcon;
@@ -98,10 +111,14 @@ abstract class MessageIndicatorHook<T> implements BaseHook {
       return;
     }
 
-    T cached = cache.get(msgId);
-    if (cached != null) {
-      if (shouldShow(cached)) applyBadge(tsView, msgId, cached);
+    T positive = positiveCache.get(msgId);
+    if (positive != null) {
+      if (shouldShow(positive)) applyBadge(tsView, msgId, positive);
       else clearBadge(tsView);
+      return;
+    }
+    if (absentCache.contains(msgId)) {
+      clearBadge(tsView);
       return;
     }
 
@@ -110,7 +127,7 @@ abstract class MessageIndicatorHook<T> implements BaseHook {
     if (chatId != null && preloadedChats.add(chatId)) {
       executor.execute(
           () -> {
-            long maxId = preloadChat(chatId, cache);
+            long maxId = preloadChat(chatId, positiveCache);
             if (maxId > 0L) chatMaxServerId.put(chatId, maxId);
           });
     }
@@ -119,16 +136,22 @@ abstract class MessageIndicatorHook<T> implements BaseHook {
   }
 
   private void lookupAndApply(String chatId, String msgId, WeakReference<TextView> ref) {
-    T value = cache.get(msgId);
+    T value = positiveCache.get(msgId);
     if (value == null) {
+      if (absentCache.contains(msgId)) return;
       long maxId = chatId != null ? chatMaxServerId.getOrDefault(chatId, 0L) : 0L;
       if (maxId > 0L && parseLong(msgId) <= maxId) {
-        cache.put(msgId, absentValue());
+        absentCache.add(msgId);
         return;
       }
       T resolved = resolveSingle(msgId);
-      value = resolved != null ? resolved : absentValue();
-      cache.put(msgId, value);
+      if (resolved != null && shouldShow(resolved)) {
+        value = resolved;
+        positiveCache.put(msgId, value);
+      } else {
+        absentCache.add(msgId);
+        return;
+      }
     }
     if (!shouldShow(value)) return;
     TextView tsView = ref.get();
@@ -154,6 +177,10 @@ abstract class MessageIndicatorHook<T> implements BaseHook {
 
   private void clearBadge(TextView tsView) {
     TimestampBadges.Slot targetSlot = slot();
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      TimestampBadges.clear(tsView, targetSlot);
+      return;
+    }
     tsView.post(() -> TimestampBadges.clear(tsView, targetSlot));
   }
 
