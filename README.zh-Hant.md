@@ -100,9 +100,9 @@ Knot是一款開發中的Xposed模組，旨在提升Android版LINE的使用體�
 
 #### 1. 事前準備
 1. 安裝[Fork版的NPatch](https://github.com/Nich87/NPatch)。
-2. 安裝[MicroG-RE](https://github.com/MorpheApp/MicroG-RE)。
-3. 開啟MicroG-RE，點擊`忽略最佳化`以停用電池最佳化。接著開啟`手動檢查`項目，並允許畫面上顯示的所有權限。
-4. 開啟MicroG-RE的`帳戶`項目，使用備份聊天記錄時所用的Google帳戶登入。
+2. 安裝[Morphe MicroG](https://github.com/MorpheApp/morphe-microg)。
+3. 開啟Morphe MicroG，點擊`忽略最佳化`以停用電池最佳化。接著開啟`手動檢查`項目，並允許畫面上顯示的所有權限。
+4. 開啟Morphe MicroG的`帳戶`項目，使用備份聊天記錄時所用的Google帳戶登入。
 
 #### 2. 修補與安裝
 5. 開啟NPatch，設定儲存空間存取權限與要使用的資料夾。

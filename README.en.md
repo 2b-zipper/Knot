@@ -100,9 +100,9 @@ See the [full feature list](https://knot.2ipper.com/#all-features) on the Knot w
 
 #### 1. Preparation
 1. Install the [forked version of NPatch](https://github.com/Nich87/NPatch).
-2. Install [MicroG-RE](https://github.com/MorpheApp/MicroG-RE).
-3. Open MicroG-RE and tap `Ignore optimizations` to turn off battery optimization. Then open `Self-Check` and grant all the permissions listed there.
-4. Open `Accounts` in MicroG-RE and sign in with the Google account you used to back up your chat history.
+2. Install [Morphe MicroG](https://github.com/MorpheApp/morphe-microg).
+3. Open Morphe MicroG and tap `Ignore optimizations` to turn off battery optimization. Then open `Self-Check` and grant all the permissions listed there.
+4. Open `Accounts` in Morphe MicroG and sign in with the Google account you used to back up your chat history.
 
 #### 2. Patching and installing
 5. Open NPatch, then grant it storage access and set the directory it will use.
