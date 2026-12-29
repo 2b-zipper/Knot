@@ -44,18 +44,26 @@ public class KeywordAssistLypPathHook implements BaseHook {
 
     List<Method> scopes = new ArrayList<>();
     List<String> scopeNames = new ArrayList<>();
-    addScope(
+    addSubscriptionCheckScope(
         lpparam.classLoader,
-        version.chat.searchPresenterClass,
-        cfg.inChatEligibilityMethod,
+        cfg.subscriptionCheckClass,
+        cfg.subscriptionCheckMethod,
         scopes,
         scopeNames);
-    addScope(
-        lpparam.classLoader,
-        cfg.globalSearchViewModelClass,
-        cfg.globalSearchEligibilityMethod,
-        scopes,
-        scopeNames);
+    if (scopes.isEmpty()) {
+      addScope(
+          lpparam.classLoader,
+          version.chat.searchPresenterClass,
+          cfg.inChatEligibilityMethod,
+          scopes,
+          scopeNames);
+      addScope(
+          lpparam.classLoader,
+          cfg.globalSearchViewModelClass,
+          cfg.globalSearchEligibilityMethod,
+          scopes,
+          scopeNames);
+    }
 
     if (scopes.isEmpty()) {
       Knot.log("Knot: KeywordAssistLypPathHook skipped: no eligibility scope methods resolved");
@@ -113,6 +121,41 @@ public class KeywordAssistLypPathHook implements BaseHook {
               + ": "
               + t);
     }
+  }
+
+  private static void addSubscriptionCheckScope(
+      ClassLoader cl,
+      String className,
+      String methodName,
+      List<Method> scopes,
+      List<String> scopeNames) {
+    if (className.isEmpty() || methodName.isEmpty()) return;
+    try {
+      Class<?> cls = cl.loadClass(className);
+      Method m = findSubscriptionCheckMethod(cls, methodName);
+      scopes.add(m);
+      scopeNames.add(className + "#" + methodName);
+    } catch (Throwable t) {
+      Knot.log(
+          "Knot: KeywordAssistLypPathHook scope failed on "
+              + className
+              + "#"
+              + methodName
+              + ": "
+              + t);
+    }
+  }
+
+  private static Method findSubscriptionCheckMethod(Class<?> cls, String name) {
+    for (Method m : cls.getDeclaredMethods()) {
+      if (m.getName().equals(name)
+          && m.getReturnType() == Object.class
+          && m.getParameterCount() == 1) {
+        m.setAccessible(true);
+        return m;
+      }
+    }
+    throw new NoSuchMethodError(cls.getName() + "#" + name);
   }
 
   private static Method findEligibilityMethod(Class<?> cls, String name) {

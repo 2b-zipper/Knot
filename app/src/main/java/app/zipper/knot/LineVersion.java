@@ -94,6 +94,12 @@ public class LineVersion {
       public String globalSearchViewModelClass = "";
       public String globalSearchEligibilityMethod = "";
 
+      @Since("26.19.0")
+      public String subscriptionCheckClass = "";
+
+      @Since("26.19.0")
+      public String subscriptionCheckMethod = "";
+
       public String methodGetChecked = "getChecked";
       public String methodSetChecked = "setChecked";
       public String methodGetOnCheckedChange = "getOnCheckedChange";
