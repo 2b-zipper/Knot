@@ -69,11 +69,12 @@ resolve apks/*.apk
 # <knot_log_line>
 <key>\t<value>
 ...
-# <ms> ms, resolved <ok>/<total>, unresolved <n>, errors <count>
+# <ms> ms, resolved <ok>/<total>, unresolved <n>, errors <count>, fallbacks <count>
 # unresolved: <key1>, <key2>, ...
 ```
 
 - `#` 始まりの行: ログ・サマリー・未解決キー一覧（未解決がある場合のみ出力）
+- `fallbacks`: パッケージ等のスコープ検索でヒットせず全探索へフォールバックした回数（発生時は `# Knot: mapping fallback at ...` も出力）
 - それ以外: タブ区切りの解決結果
 
 ルール変更前後の比較は `#` 行を除いて diff を取る
