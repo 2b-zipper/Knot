@@ -23,6 +23,8 @@ import java.util.Set;
 
 public class LineDBUtils {
 
+  private static final int READ_ONLY_FLAGS =
+      SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS;
   private static final int SQLITE_IN_BATCH_SIZE = 500;
   private static final int ATTACHMENT_IMAGE = 1;
   private static final int ATTACHMENT_VIDEO = 2;
@@ -38,26 +40,13 @@ public class LineDBUtils {
 
   public static String resolveMemberName(String mid) {
     if (mid == null) return null;
-    try {
-      Context context = Knot.currentApplication();
-      if (context == null) return null;
-      File dbFile = context.getDatabasePath("contact");
-      if (dbFile.exists()) {
-        SQLiteDatabase db =
-            SQLiteDatabase.openDatabase(
-                dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-        Cursor cursor =
-            db.rawQuery(
-                "SELECT coalesce(overridden_name, address_book_name, profile_name) FROM contacts WHERE mid = ?",
-                new String[] {mid});
-        if (cursor.moveToFirst()) {
-          String name = cursor.getString(0);
-          cursor.close();
-          db.close();
-          return name;
-        }
-        cursor.close();
-        db.close();
+    try (SQLiteDatabase db = openReadOnlyDatabase("contact")) {
+      if (db == null) return null;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT coalesce(overridden_name, address_book_name, profile_name) FROM contacts WHERE mid = ?",
+              new String[] {mid})) {
+        if (cursor.moveToFirst()) return cursor.getString(0);
       }
     } catch (Throwable t) {
       Knot.log("Knot: Member name resolution failed: " + t);
@@ -154,7 +143,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("contact");
       if (!dbFile.exists()) return null;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         Cursor cursor =
             db.rawQuery(
@@ -194,8 +183,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("naver_line");
       if (dbFile.exists()) {
         try (SQLiteDatabase db =
-            SQLiteDatabase.openDatabase(
-                dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY)) {
+            SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS)) {
           return resolveChatName(db, chatId);
         }
       }
@@ -243,7 +231,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath(dbName);
       if (!dbFile.exists()) return;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         Cursor cursor =
             db.rawQuery("SELECT " + idColumn + " FROM " + table + " WHERE is_archived = 1", null);
@@ -266,7 +254,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath(dbName);
       if (!dbFile.exists()) return null;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         Cursor cursor =
             db.rawQuery(
@@ -340,8 +328,7 @@ public class LineDBUtils {
     if (context == null) return null;
     File dbFile = context.getDatabasePath(dbName);
     if (!dbFile.exists()) return null;
-    return SQLiteDatabase.openDatabase(
-        dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+    return SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
   }
 
   private static List<String> collectNonEmptyIds(Collection<String> serverIds) {
@@ -507,8 +494,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("naver_line");
       if (dbFile.exists()) {
         try (SQLiteDatabase db =
-                SQLiteDatabase.openDatabase(
-                    dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+                SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
             Cursor cursor =
                 db.rawQuery(
                     "SELECT created_time FROM chat_history WHERE server_id = ? LIMIT 1",
@@ -523,23 +509,11 @@ public class LineDBUtils {
 
   public static long resolveLocalMessageId(String serverId) {
     if (serverId == null) return -1L;
-    try {
-      Context context = Knot.currentApplication();
-      if (context == null) return -1L;
-      File dbFile = context.getDatabasePath("naver_line");
-      if (dbFile.exists()) {
-        SQLiteDatabase db =
-            SQLiteDatabase.openDatabase(
-                dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-        Cursor cursor =
-            db.rawQuery("SELECT id FROM chat_history WHERE server_id = ?", new String[] {serverId});
-        long localId = -1L;
-        if (cursor.moveToFirst()) {
-          localId = cursor.getLong(0);
-        }
-        cursor.close();
-        db.close();
-        return localId;
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return -1L;
+      try (Cursor cursor =
+          db.rawQuery("SELECT id FROM chat_history WHERE server_id = ?", new String[] {serverId})) {
+        if (cursor.moveToFirst()) return cursor.getLong(0);
       }
     } catch (Throwable ignored) {
     }
@@ -554,7 +528,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("naver_line");
       if (!dbFile.exists()) return null;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         Cursor cursor =
             db.rawQuery(
@@ -583,7 +557,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("naver_line");
       if (!dbFile.exists()) return false;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         Cursor cursor =
             db.rawQuery(
@@ -807,7 +781,7 @@ public class LineDBUtils {
       File dbFile = context.getDatabasePath("naver_line");
       if (!dbFile.exists()) return results;
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
       try {
         SimpleDateFormat fmt = new SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
         String sql;
@@ -846,61 +820,72 @@ public class LineDBUtils {
     return results;
   }
 
+  private static Map<String, String> resolveMemberNames(Collection<String> mids) {
+    Map<String, String> names = new HashMap<>();
+    if (mids == null || mids.isEmpty()) return names;
+    List<String> list = new ArrayList<>(new LinkedHashSet<>(mids));
+    try (SQLiteDatabase db = openReadOnlyDatabase("contact")) {
+      if (db == null) return names;
+      for (int offset = 0; offset < list.size(); offset += SQLITE_IN_BATCH_SIZE) {
+        int end = Math.min(offset + SQLITE_IN_BATCH_SIZE, list.size());
+        List<String> batch = list.subList(offset, end);
+        String placeholders = String.join(",", Collections.nCopies(batch.size(), "?"));
+        try (Cursor cursor =
+            db.rawQuery(
+                "SELECT mid, coalesce(overridden_name, address_book_name, profile_name)"
+                    + " FROM contacts WHERE mid IN ("
+                    + placeholders
+                    + ")",
+                batch.toArray(new String[0]))) {
+          while (cursor.moveToNext()) {
+            String mid = cursor.getString(0);
+            String name = cursor.getString(1);
+            if (mid != null && name != null) names.put(mid, name);
+          }
+        }
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: Batch member name resolution failed: " + t);
+    }
+    return names;
+  }
+
   public static List<MemberInfo> getChatMembers(String chatId) {
     List<MemberInfo> results = new ArrayList<>();
     if (chatId == null) return results;
-    try {
-      Context context = Knot.currentApplication();
-      if (context == null) return results;
-      File dbFile = context.getDatabasePath("naver_line");
-      if (!dbFile.exists()) return results;
-      SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-      try {
-        Cursor cursor =
+    List<String> orderedMids = new ArrayList<>();
+    try (SQLiteDatabase db = openReadOnlyDatabase("naver_line")) {
+      if (db == null) return results;
+      try (Cursor cursor =
+          db.rawQuery(
+              "SELECT from_mid FROM chat_history"
+                  + " WHERE chat_id = ? AND from_mid IS NOT NULL"
+                  + " GROUP BY from_mid ORDER BY MAX(created_time) DESC",
+              new String[] {chatId})) {
+        while (cursor.moveToNext()) {
+          String mid = cursor.getString(0);
+          if (mid != null) orderedMids.add(mid);
+        }
+      }
+      String myMid = getMyMid();
+      if (myMid != null && !orderedMids.contains(myMid)) {
+        try (Cursor selfCursor =
             db.rawQuery(
-                "SELECT from_mid FROM chat_history"
-                    + " WHERE chat_id = ? AND from_mid IS NOT NULL"
-                    + " GROUP BY from_mid ORDER BY MAX(created_time) DESC",
-                new String[] {chatId});
-        try {
-          while (cursor.moveToNext()) {
-            String mid = cursor.getString(0);
-            String name = resolveMemberName(mid);
-            results.add(new MemberInfo(mid, name != null ? name : mid));
-          }
-        } finally {
-          cursor.close();
-        }
-        String myMid = getMyMid();
-        if (myMid != null) {
-          boolean alreadyPresent = false;
-          for (MemberInfo mi : results) {
-            if (myMid.equals(mi.mid)) {
-              alreadyPresent = true;
-              break;
-            }
-          }
-          if (!alreadyPresent) {
-            Cursor selfCursor =
-                db.rawQuery(
-                    "SELECT COUNT(*) FROM chat_history WHERE chat_id = ? AND from_mid IS NULL",
-                    new String[] {chatId});
-            try {
-              if (selfCursor.moveToFirst() && selfCursor.getLong(0) > 0) {
-                String myName = resolveMemberName(myMid);
-                results.add(0, new MemberInfo(myMid, myName != null ? myName : myMid));
-              }
-            } finally {
-              selfCursor.close();
-            }
+                "SELECT COUNT(*) FROM chat_history WHERE chat_id = ? AND from_mid IS NULL",
+                new String[] {chatId})) {
+          if (selfCursor.moveToFirst() && selfCursor.getLong(0) > 0) {
+            orderedMids.add(0, myMid);
           }
         }
-      } finally {
-        db.close();
       }
     } catch (Throwable t) {
       Knot.log("Knot: getChatMembers failed: " + t);
+      return results;
+    }
+    Map<String, String> names = resolveMemberNames(orderedMids);
+    for (String mid : orderedMids) {
+      String name = names.get(mid);
+      results.add(new MemberInfo(mid, name != null ? name : mid));
     }
     return results;
   }
@@ -946,7 +931,7 @@ public class LineDBUtils {
       if (!dbFile.exists()) return results;
 
       SQLiteDatabase db =
-          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+          SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, READ_ONLY_FLAGS);
 
       try {
         String sql =
