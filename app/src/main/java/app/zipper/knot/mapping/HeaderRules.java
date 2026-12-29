@@ -265,8 +265,13 @@ final class HeaderRules {
   }
 
   private static void agentI(Finder f, LineVersion.Config c) {
+    String toggleAnchor =
+        f.classUsing(
+            "suspendConversion0(Lkotlin/jvm/functions/Function1;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;");
+    String toggleFallbackAnchor = f.classUsing("sendAiTalkDisplayButtonClickEvent(Z)V");
     c.agentIInChat.toggleComposableClass =
-        f.classUsingId(
+        f.classUsingIdIn(
+            Finder.packageOf(toggleAnchor.isEmpty() ? toggleFallbackAnchor : toggleAnchor),
             MethodMatcher.create()
                 .modifiers(Modifier.STATIC)
                 .returnType("void")

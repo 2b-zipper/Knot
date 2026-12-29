@@ -4,7 +4,11 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.enums.UsingType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
@@ -85,13 +89,21 @@ final class LibraryRules {
                 .className("androidx.compose.ui.node.", StringMatchType.StartsWith)
                 .addInterface(c.compose.layoutCoordinatesClass),
             attached);
-    c.compose.methodLocalToWindow =
-        f.method(
-            coordinator,
-            sig("long", "long")
-                .addNoneOf(MethodMatcher.create().usingEqStrings(attached))
-                .addInvoke(
-                    sig("long", "long").declaredClass(coordinator).usingEqStrings(attached)));
+    if (!coordinator.isEmpty()) {
+      List<MethodData> longMethods = f.declaredMethods(coordinator, sig("long", "long"));
+      Set<String> attachedMethods = new HashSet<>();
+      for (MethodData m : longMethods) {
+        if (m.getUsingStrings().contains(attached)) attachedMethods.add(m.getName());
+      }
+      List<String> hits = new ArrayList<>();
+      for (MethodData m : longMethods) {
+        if (!attachedMethods.contains(m.getName())
+            && !Collections.disjoint(Finder.calls(m, coordinator), attachedMethods)) {
+          hits.add(m.getName());
+        }
+      }
+      c.compose.methodLocalToWindow = f.oneName(hits);
+    }
 
     // OnGloballyPositionedNode, its element and Modifier.onGloballyPositioned share a package
     String layout = Finder.packageOf(c.compose.layoutCoordinatesClass);
@@ -205,8 +217,13 @@ final class LibraryRules {
     // In 26.20 the migration check moved into an SQLiteOpenHelper callback. The config
     // still receives the helper factory in its constructor, unlike the builder.
     String factory = "androidx.sqlite.db.SupportSQLiteOpenHelper$b";
+    String roomPkg =
+        Finder.packageOf(
+            f.classUsing(
+                "Cannot return a SupportSQLiteOpenHelper since no SupportSQLiteOpenHelper.Factory was configured with Room."));
     c.room.databaseConfigClass =
-        f.cls(
+        f.clsIn(
+            roomPkg,
             ClassMatcher.create()
                 .addField(FieldMatcher.create().type(factory))
                 .addMethod(

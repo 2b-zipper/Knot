@@ -1216,4 +1216,105 @@ public class LineDBUtils {
       return false;
     }
   }
+
+  // Square base chats ('m') and threads ('t') store chat_history in the square DB.
+  public static String chatHistoryDbName(String chatId) {
+    if (chatId != null && !chatId.isEmpty()) {
+      char prefix = chatId.charAt(0);
+      if (prefix == 'm' || prefix == 't') return "square";
+    }
+    return "naver_line";
+  }
+
+  public static List<Long> filterLocalIdsByChat(String chatId, List<Long> ids) {
+    if (chatId == null || chatId.isEmpty() || ids == null || ids.isEmpty()) return ids;
+    try (SQLiteDatabase db = openReadOnlyDatabase(chatHistoryDbName(chatId))) {
+      if (db == null) return null;
+      Set<Long> kept = new HashSet<>();
+      for (int start = 0; start < ids.size(); start += SQLITE_IN_BATCH_SIZE) {
+        int end = Math.min(start + SQLITE_IN_BATCH_SIZE, ids.size());
+        List<Long> batch = new ArrayList<>(end - start);
+        for (int i = start; i < end; i++) {
+          Long id = ids.get(i);
+          if (id != null) batch.add(id);
+        }
+        if (batch.isEmpty()) continue;
+
+        String placeholders = String.join(",", Collections.nCopies(batch.size(), "?"));
+        String sql =
+            "SELECT id FROM chat_history WHERE chat_id = ? AND id IN (" + placeholders + ")";
+        String[] args = new String[batch.size() + 1];
+        args[0] = chatId;
+        for (int i = 0; i < batch.size(); i++) args[i + 1] = String.valueOf(batch.get(i));
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+          while (cursor.moveToNext()) kept.add(cursor.getLong(0));
+        }
+      }
+
+      List<Long> filtered = new ArrayList<>(kept.size());
+      for (Long id : ids) {
+        if (id != null && kept.contains(id)) filtered.add(id);
+      }
+      return filtered;
+    } catch (Throwable t) {
+      Knot.log("Knot: filterLocalIdsByChat failed: " + t);
+      return null;
+    }
+  }
+
+  public static List<Long> fetchLocalLikeMatchIds(
+      String chatId, String keyword, String senderMid, int limit) {
+    if (chatId == null || chatId.isEmpty() || keyword == null || limit <= 0) return null;
+    String trimmed = keyword.trim();
+    if (trimmed.isEmpty()) return Collections.emptyList();
+
+    List<String> terms = new ArrayList<>();
+    for (String part : trimmed.split("\\s+")) {
+      if (!part.isEmpty()) terms.add(part);
+    }
+    if (terms.isEmpty()) return Collections.emptyList();
+
+    try (SQLiteDatabase db = openReadOnlyDatabase(chatHistoryDbName(chatId))) {
+      if (db == null) return null;
+      StringBuilder sql =
+          new StringBuilder(
+              "SELECT id FROM chat_history WHERE chat_id = ? AND content IS NOT NULL");
+      List<String> args = new ArrayList<>(terms.size() + 3);
+      args.add(chatId);
+      for (String term : terms) {
+        sql.append(" AND content LIKE ? ESCAPE '\\'");
+        args.add("%" + escapeSqlLike(term) + "%");
+      }
+      if (senderMid != null && !senderMid.isEmpty()) {
+        if (senderMid.equals(getMyMid())) {
+          sql.append(" AND (from_mid = ? OR from_mid IS NULL)");
+        } else {
+          sql.append(" AND from_mid = ?");
+        }
+        args.add(senderMid);
+      }
+      sql.append(" ORDER BY id DESC LIMIT ?");
+      args.add(String.valueOf(limit));
+
+      try (Cursor cursor = db.rawQuery(sql.toString(), args.toArray(new String[0]))) {
+        List<Long> result = new ArrayList<>();
+        while (cursor.moveToNext()) result.add(cursor.getLong(0));
+        return result;
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: fetchLocalLikeMatchIds failed: " + t);
+      return null;
+    }
+  }
+
+  private static String escapeSqlLike(String value) {
+    StringBuilder escaped = new StringBuilder(value.length());
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (c == '\\' || c == '%' || c == '_') escaped.append('\\');
+      escaped.append(c);
+    }
+    return escaped.toString();
+  }
 }

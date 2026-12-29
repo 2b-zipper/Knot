@@ -84,6 +84,22 @@ public class LineVersion {
       @Since("26.15.0")
       public String toggleViewClass = "";
 
+      @Since("26.17.0")
+      public String aiConfigClass = "";
+
+      @Since("26.17.0")
+      public String methodIsAgentiSubscriptionEnabled = "";
+
+      public String inChatEligibilityMethod = "";
+      public String globalSearchViewModelClass = "";
+      public String globalSearchEligibilityMethod = "";
+
+      @Since("26.19.0")
+      public String subscriptionCheckClass = "";
+
+      @Since("26.19.0")
+      public String subscriptionCheckMethod = "";
+
       public String methodGetChecked = "getChecked";
       public String methodSetChecked = "setChecked";
       public String methodGetOnCheckedChange = "getOnCheckedChange";
@@ -654,6 +670,8 @@ public class LineVersion {
       public String searchFtsPrepareMethod = "";
       public String searchFtsBindTextMethod = "";
       public String searchFtsStepMethod = "";
+      public String ftsWorkerSchedulerClass = "";
+      public String methodScheduleFtsWorker = "";
     }
 
     public static class ChatHeader {

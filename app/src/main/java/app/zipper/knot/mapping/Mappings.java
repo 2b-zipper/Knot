@@ -77,7 +77,8 @@ public final class Mappings {
         "Knot: mappings resolved in "
             + (SystemClock.elapsedRealtime() - start)
             + " ms, unresolved: "
-            + unresolved(result.config, LineVersion.getVersionName(host)));
+            + unresolved(result.config, LineVersion.getVersionName(host))
+            + (result.fallbacks > 0 ? ", fallbacks: " + result.fallbacks : ""));
     // Retried once: a transient error shouldn't stick, a lasting one shouldn't cost every launch
     if (result.errors == 0 || cache.failedBefore()) cache.write(result.config);
     else cache.markFailed();
@@ -87,10 +88,12 @@ public final class Mappings {
   static final class Result {
     final LineVersion.Config config;
     final int errors;
+    final int fallbacks;
 
-    Result(LineVersion.Config config, int errors) {
+    Result(LineVersion.Config config, int errors, int fallbacks) {
       this.config = config;
       this.errors = errors;
+      this.fallbacks = fallbacks;
     }
   }
 
@@ -132,7 +135,7 @@ public final class Mappings {
         }
       }
     }
-    return new Result(c, errors + f.errors);
+    return new Result(c, errors + f.errors, f.fallbacks);
   }
 
   // Takes effect on the next launch
