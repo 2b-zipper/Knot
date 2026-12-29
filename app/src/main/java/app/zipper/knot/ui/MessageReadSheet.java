@@ -1,7 +1,9 @@
 package app.zipper.knot.ui;
 
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -31,6 +33,7 @@ import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.LineDBUtils;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -172,13 +175,41 @@ public final class MessageReadSheet {
 
   public static void show(Context context, String chatId, String msgId, boolean isMyMessage) {
     if (context == null || chatId == null || msgId == null) return;
-    try {
-      LineTheme.invalidate();
-      List<ReaderRow> initial = loadReaders(chatId, msgId, isMyMessage, Collections.emptyList());
-      new MessageReadSheet(context).present(chatId, msgId, isMyMessage, initial);
-    } catch (Throwable t) {
-      Knot.log("Knot: MessageReadSheet show failed: " + t);
+    WeakReference<Context> ctxRef = new WeakReference<>(context);
+    Handler mainHandler = new Handler(Looper.getMainLooper());
+    Thread loader =
+        new Thread(
+            () -> {
+              SettingsStore.ensureReadHistoryLoaded();
+              List<ReaderRow> initial =
+                  loadReaders(chatId, msgId, isMyMessage, Collections.emptyList());
+              mainHandler.post(
+                  () -> {
+                    Context ctx = ctxRef.get();
+                    if (ctx == null || isActivityGone(ctx)) return;
+                    try {
+                      LineTheme.invalidate();
+                      new MessageReadSheet(ctx).present(chatId, msgId, isMyMessage, initial);
+                    } catch (Throwable t) {
+                      Knot.log("Knot: MessageReadSheet show failed: " + t);
+                    }
+                  });
+            },
+            "Knot-ReadSheetLoad");
+    loader.setDaemon(true);
+    loader.start();
+  }
+
+  private static boolean isActivityGone(Context context) {
+    Context c = context;
+    while (c instanceof ContextWrapper) {
+      if (c instanceof Activity) {
+        Activity a = (Activity) c;
+        return a.isFinishing() || a.isDestroyed();
+      }
+      c = ((ContextWrapper) c).getBaseContext();
     }
+    return false;
   }
 
   private MessageReadSheet(Context context) {
@@ -619,8 +650,12 @@ public final class MessageReadSheet {
   private static List<StoredReader> readStoredReaders(String chatId, String msgId) {
     List<StoredReader> list = new ArrayList<>();
     try {
-      synchronized (SettingsStore.class) {
-        JSONObject root = SettingsStore.loadReadHistory();
+      if (Looper.myLooper() != Looper.getMainLooper()) {
+        SettingsStore.ensureReadHistoryLoaded();
+      }
+      synchronized (SettingsStore.readHistoryLock()) {
+        JSONObject root = SettingsStore.getCachedReadHistory();
+        if (root == null) return list;
         JSONObject chats = root.optJSONObject("c");
         if (chats == null) return list;
         JSONObject chatObj = chats.optJSONObject(chatId);

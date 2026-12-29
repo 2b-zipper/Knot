@@ -34,9 +34,9 @@ public class KnotConfig {
     public final int descriptionRes;
     private final boolean defaultEnabled;
     private boolean defaultEnabledRootless;
-    public boolean enabled;
+    public volatile boolean enabled;
     public String defaultValue = "";
-    public String value = "";
+    public volatile String value = "";
     public final Category category;
     public final int sectionRes;
     public String disabledWhenEnabledKey;

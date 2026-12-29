@@ -17,10 +17,12 @@ import android.widget.TextView;
 import app.zipper.knot.Knot;
 import app.zipper.knot.R;
 import app.zipper.knot.SettingsStore;
+import app.zipper.knot.hooks.ReadReceiptHandler;
 import app.zipper.knot.utils.ChatJumpUtil;
 import app.zipper.knot.utils.LineDBUtils;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -69,11 +71,27 @@ public class ReadHistoryViewer {
   }
 
   public static void show(Activity activity, String targetChatId) {
+    if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+    WeakReference<Activity> activityRef = new WeakReference<>(activity);
+    Thread loader =
+        new Thread(
+            () -> {
+              List<MessageEntry> entries = loadEntries(targetChatId);
+              String chatName = LineDBUtils.resolveChatName(targetChatId);
+              Activity act = activityRef.get();
+              if (act == null || act.isFinishing() || act.isDestroyed()) return;
+              act.runOnUiThread(() -> showDialog(act, targetChatId, entries, chatName));
+            },
+            "Knot-ReadHistoryView");
+    loader.setDaemon(true);
+    loader.start();
+  }
+
+  private static void showDialog(
+      Activity activity, String targetChatId, List<MessageEntry> entries, String chatName) {
+    if (activity.isFinishing() || activity.isDestroyed()) return;
     try {
       LineTheme.invalidate();
-      List<MessageEntry> entries = loadEntries(targetChatId);
-
-      String chatName = LineDBUtils.resolveChatName(targetChatId);
 
       ListView listView = new ListView(activity);
       listView.setPadding(40, 20, 40, 40);
@@ -158,8 +176,10 @@ public class ReadHistoryViewer {
 
   private static List<MessageEntry> loadEntries(String targetChatId) {
     List<MessageEntry> entries = new ArrayList<>();
-    synchronized (SettingsStore.class) {
-      JSONObject historyJson = SettingsStore.loadReadHistory();
+    SettingsStore.ensureReadHistoryLoaded();
+    synchronized (SettingsStore.readHistoryLock()) {
+      JSONObject historyJson = SettingsStore.getCachedReadHistory();
+      if (historyJson == null) return entries;
       JSONObject chats = historyJson.optJSONObject("c");
       if (chats == null) return entries;
 
@@ -373,16 +393,21 @@ public class ReadHistoryViewer {
   }
 
   private static void clearChatHistory(String chatId) {
-    synchronized (SettingsStore.class) {
-      try {
-        JSONObject historyJson = SettingsStore.loadReadHistory();
-        JSONObject chats = historyJson.optJSONObject("c");
-        if (chats != null && chats.has(chatId)) {
-          chats.remove(chatId);
-          SettingsStore.saveReadHistory(historyJson);
-        }
-      } catch (Exception e) {
-      }
-    }
+    ReadReceiptHandler.runReadHistoryTask(
+        () -> {
+          SettingsStore.ensureReadHistoryLoaded();
+          synchronized (SettingsStore.readHistoryLock()) {
+            try {
+              JSONObject historyJson = SettingsStore.getCachedReadHistory();
+              if (historyJson == null) return;
+              JSONObject chats = historyJson.optJSONObject("c");
+              if (chats != null && chats.has(chatId)) {
+                chats.remove(chatId);
+                SettingsStore.saveReadHistory(historyJson);
+              }
+            } catch (Exception e) {
+            }
+          }
+        });
   }
 }

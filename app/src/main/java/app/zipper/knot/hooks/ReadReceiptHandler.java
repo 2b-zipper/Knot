@@ -16,6 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.json.JSONObject;
 
 public class ReadReceiptHandler implements BaseHook {
@@ -26,16 +29,38 @@ public class ReadReceiptHandler implements BaseHook {
 
   private static volatile boolean isBulkReading = false;
   private static final Set<String> pendingManualReads = ConcurrentHashMap.newKeySet();
+  private static final ExecutorService readHistoryExecutor =
+      Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-ReadReceipt");
+            t.setDaemon(true);
+            return t;
+          });
   private static Object readManager;
+
+  static {
+    SettingsStore.registerReadHistoryPreFlushHook(ReadReceiptHandler::flushAsync);
+  }
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
     LineVersion.Config cfg = LineVersion.get();
     ClassLoader cl = lpparam.classLoader;
 
+    if (recordingEnabled()) {
+      readHistoryExecutor.execute(SettingsStore::ensureReadHistoryLoaded);
+    }
     hookOperationForHistory(cfg, cl);
     hookThriftReadReceipt(cfg, cl);
     hookReadReceiptManager(cfg, cl);
+  }
+
+  public static void runReadHistoryTask(Runnable task) {
+    if (task != null) readHistoryExecutor.execute(task);
+  }
+
+  public static Future<?> flushAsync() {
+    return readHistoryExecutor.submit(() -> {});
   }
 
   private void hookOperationForHistory(LineVersion.Config cfg, ClassLoader cl) {
@@ -60,7 +85,10 @@ public class ReadReceiptHandler implements BaseHook {
               String lastMsgIdStr =
                   (String) Reflect.getObjectField(op, cfg.unsend.operationParam3Field);
               long readTime = Reflect.getLongField(op, cfg.unsend.operationCreatedTimeField);
-              recordReadEvent(chatId, readerMid, lastMsgIdStr, readTime);
+              if (chatId != null && readerMid != null && lastMsgIdStr != null) {
+                readHistoryExecutor.execute(
+                    () -> recordReadEvent(chatId, readerMid, lastMsgIdStr, readTime));
+              }
             } catch (Throwable ignored) {
             }
             return result;
@@ -337,22 +365,49 @@ public class ReadReceiptHandler implements BaseHook {
     String myMid = LineDBUtils.getMyMid();
     if (myMid == null || readerMid.equals(myMid)) return;
 
-    synchronized (SettingsStore.class) {
+    SettingsStore.ensureReadHistoryLoaded();
+    JSONObject historySnapshot;
+    boolean chatExisted;
+    long prevHwm;
+    boolean hasExistingUnmarked;
+    synchronized (SettingsStore.readHistoryLock()) {
       try {
-        JSONObject history = SettingsStore.loadReadHistory();
+        historySnapshot = SettingsStore.getCachedReadHistory();
+        if (historySnapshot == null) return;
+        JSONObject existingChats = historySnapshot.optJSONObject("c");
+        chatExisted = existingChats != null && existingChats.has(chatId);
+        JSONObject chat = ensureChat(historySnapshot, chatId);
+        prevHwm = getReaderHwm(chat, readerMid);
+        hasExistingUnmarked = hasUnmarkedMessagesUpTo(chat, readerMid, lastMsgId);
+      } catch (Throwable ignored) {
+        return;
+      }
+    }
+    if (lastMsgId <= prevHwm) return;
+
+    long lowerBound = prevHwm > 0 ? prevHwm : lastMsgId - 1;
+    List<LineDBUtils.MessageRecord> records =
+        LineDBUtils.fetchMyMessagesUpTo(chatId, lowerBound, lastMsgId, myMid);
+    String readerName = UNKNOWN_READER_NAME;
+    if (!records.isEmpty() || hasExistingUnmarked) {
+      String resolvedName = LineDBUtils.resolveMemberName(readerMid);
+      if (resolvedName != null) readerName = resolvedName;
+    }
+
+    synchronized (SettingsStore.readHistoryLock()) {
+      try {
+        JSONObject history = SettingsStore.getCachedReadHistory();
+        if (history == null || history != historySnapshot) return;
+        JSONObject chatsNow = history.optJSONObject("c");
+        if (chatExisted && (chatsNow == null || !chatsNow.has(chatId))) return;
         JSONObject chat = ensureChat(history, chatId);
-
-        long prevHwm = getReaderHwm(chat, readerMid);
-        if (lastMsgId <= prevHwm) return;
-
-        long lowerBound = prevHwm > 0 ? prevHwm : lastMsgId - 1;
-        List<LineDBUtils.MessageRecord> records =
-            LineDBUtils.fetchMyMessagesUpTo(chatId, lowerBound, lastMsgId, myMid);
+        long currentHwm = getReaderHwm(chat, readerMid);
+        if (lastMsgId <= currentHwm) return;
 
         ensureMessageEntries(chat, records);
-        boolean marked = markReaderOnMessagesUpTo(chat, readerMid, readTime, lastMsgId);
+        boolean marked = markReaderOnMessagesUpTo(chat, readerMid, readerName, readTime, lastMsgId);
         setReaderHwm(chat, readerMid, lastMsgId);
-        if (prevHwm == 0 || !records.isEmpty() || marked) {
+        if (currentHwm == 0 || !records.isEmpty() || marked) {
           SettingsStore.saveReadHistory(history);
         }
       } catch (Throwable ignored) {
@@ -401,13 +456,28 @@ public class ReadReceiptHandler implements BaseHook {
     }
   }
 
+  private boolean hasUnmarkedMessagesUpTo(JSONObject chat, String readerMid, long lastMsgId) {
+    JSONObject messages = chat.optJSONObject("m");
+    if (messages == null) return false;
+    Iterator<String> it = messages.keys();
+    while (it.hasNext()) {
+      String key = it.next();
+      if (parseLong(key, Long.MAX_VALUE) > lastMsgId) continue;
+      JSONObject msg = messages.optJSONObject(key);
+      if (msg == null) continue;
+      JSONObject readers = msg.optJSONObject("r");
+      if (readers == null || !readers.has(readerMid)) return true;
+    }
+    return false;
+  }
+
   private boolean markReaderOnMessagesUpTo(
-      JSONObject chat, String readerMid, long readTime, long lastMsgId) throws Exception {
+      JSONObject chat, String readerMid, String readerName, long readTime, long lastMsgId)
+      throws Exception {
     JSONObject messages = chat.optJSONObject("m");
     if (messages == null) return false;
 
     boolean marked = false;
-    String readerName = null;
     String timeStr = null;
 
     Iterator<String> it = messages.keys();
@@ -425,8 +495,6 @@ public class ReadReceiptHandler implements BaseHook {
       if (readers.has(readerMid)) continue;
 
       if (timeStr == null) {
-        String resolved = LineDBUtils.resolveMemberName(readerMid);
-        readerName = resolved != null ? resolved : UNKNOWN_READER_NAME;
         timeStr = new SimpleDateFormat(TIME_FMT, Locale.getDefault()).format(new Date(readTime));
       }
       JSONObject info = new JSONObject();
