@@ -664,6 +664,8 @@ public class LineVersion {
       public String searchFtsPrepareMethod = "";
       public String searchFtsBindTextMethod = "";
       public String searchFtsStepMethod = "";
+      public String ftsWorkerSchedulerClass = "";
+      public String methodScheduleFtsWorker = "";
     }
 
     public static class ChatHeader {

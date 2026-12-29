@@ -53,7 +53,7 @@ public class SearchByMemberHook implements BaseHook {
   private static final String MEMBER_ICON_TAG = "knot_search_member_icon";
   private static final String TOOLTIP_KEY = "knot_search_member_tooltip_shown";
   private static final String LINE_PKG = "jp.naver.line.android";
-  private static final String LINE_DB = "naver_line";
+  private static final int SQLITE_IN_BATCH_SIZE = 500;
   private static final String SEARCHED_MESSAGE_ITEM_CLASS =
       "com.linecorp.line.search.api.model.message.SearchedMessageItem";
   private static final int FILTER_ACTIVE_TINT = 0xFF2196F3;
@@ -81,6 +81,10 @@ public class SearchByMemberHook implements BaseHook {
 
   static String getActiveFilterMid(String chatId) {
     return chatId != null ? chatMemberFilter.get(chatId) : null;
+  }
+
+  static boolean isCreatingResult() {
+    return Boolean.TRUE.equals(creatingResult.get());
   }
 
   @Override
@@ -366,7 +370,7 @@ public class SearchByMemberHook implements BaseHook {
       if (ids == null || ids.isEmpty()) {
         handleEmptyIds(chatId, senderMid, keyword, args, layout);
       } else {
-        List<Long> filtered = filterLocalIdsByMid(ids, senderMid);
+        List<Long> filtered = filterLocalIdsByMid(chatId, ids, senderMid);
         cacheResults(chatId, filtered, keyword);
         args[layout.idList] = filtered;
         args[layout.count] = filtered.size();
@@ -460,29 +464,42 @@ public class SearchByMemberHook implements BaseHook {
     return (showAllNonce.getAndIncrement() & 1L) == 0 ? "" : "\u200B";
   }
 
-  private static List<Long> filterLocalIdsByMid(List<Long> ids, String senderMid) {
-    File dbFile = lineDatabaseFile();
+  private static List<Long> filterLocalIdsByMid(String chatId, List<Long> ids, String senderMid) {
+    File dbFile = lineDatabaseFile(chatId);
     if (dbFile == null) return ids;
     try (SQLiteDatabase db =
         SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY)) {
-      StringBuilder sb = new StringBuilder("SELECT id FROM chat_history WHERE id IN (");
-      for (int i = 0; i < ids.size(); i++) {
-        if (i > 0) sb.append(",");
-        sb.append("?");
-      }
-      sb.append(") AND ").append(senderMidPredicate(isOwnMid(senderMid)));
-
-      String[] args = new String[ids.size() + 1];
-      for (int i = 0; i < ids.size(); i++) args[i] = String.valueOf(ids.get(i));
-      args[ids.size()] = senderMid;
-
+      String predicate = senderMidPredicate(isOwnMid(senderMid));
       Set<Long> kept = new HashSet<>();
-      try (Cursor cursor = db.rawQuery(sb.toString(), args)) {
-        while (cursor.moveToNext()) kept.add(cursor.getLong(0));
+      for (int start = 0; start < ids.size(); start += SQLITE_IN_BATCH_SIZE) {
+        int end = Math.min(start + SQLITE_IN_BATCH_SIZE, ids.size());
+        List<Long> batch = new ArrayList<>(end - start);
+        for (int i = start; i < end; i++) {
+          Long id = ids.get(i);
+          if (id != null) batch.add(id);
+        }
+        if (batch.isEmpty()) continue;
+
+        StringBuilder sb =
+            new StringBuilder("SELECT id FROM chat_history WHERE chat_id = ? AND id IN (");
+        for (int i = 0; i < batch.size(); i++) {
+          if (i > 0) sb.append(",");
+          sb.append("?");
+        }
+        sb.append(") AND ").append(predicate);
+
+        String[] args = new String[batch.size() + 2];
+        args[0] = chatId;
+        for (int i = 0; i < batch.size(); i++) args[i + 1] = String.valueOf(batch.get(i));
+        args[batch.size() + 1] = senderMid;
+
+        try (Cursor cursor = db.rawQuery(sb.toString(), args)) {
+          while (cursor.moveToNext()) kept.add(cursor.getLong(0));
+        }
       }
 
-      List<Long> result = new ArrayList<>();
-      for (Long id : ids) if (kept.contains(id)) result.add(id);
+      List<Long> result = new ArrayList<>(kept.size());
+      for (Long id : ids) if (id != null && kept.contains(id)) result.add(id);
       return result;
     } catch (Throwable t) {
       Knot.log("Knot: filterLocalIdsByMid error: " + t);
@@ -491,7 +508,7 @@ public class SearchByMemberHook implements BaseHook {
   }
 
   private static List<Long> fetchAllMemberLocalIds(String chatId, String senderMid) {
-    File dbFile = lineDatabaseFile();
+    File dbFile = lineDatabaseFile(chatId);
     if (dbFile == null) return new ArrayList<>();
     try {
       String sql =
@@ -524,10 +541,10 @@ public class SearchByMemberHook implements BaseHook {
     }
   }
 
-  private static File lineDatabaseFile() {
+  private static File lineDatabaseFile(String chatId) {
     Application app = Knot.currentApplication();
     if (app == null) return null;
-    File dbFile = app.getDatabasePath(LINE_DB);
+    File dbFile = app.getDatabasePath(LineDBUtils.chatHistoryDbName(chatId));
     return dbFile.exists() ? dbFile : null;
   }
 

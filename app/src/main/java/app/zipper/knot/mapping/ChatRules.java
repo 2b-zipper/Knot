@@ -95,6 +95,12 @@ final class ChatRules {
         c.chat.searchFtsStepMethod = call.getName();
       }
     }
+
+    c.chat.ftsWorkerSchedulerClass =
+        f.classUsing(
+            ClassMatcher.create().addMethod(sig("void", "boolean")),
+            "UpdateChatHistoryTextSearcherWorkerName");
+    c.chat.methodScheduleFtsWorker = f.methodOf(c.chat.ftsWorkerSchedulerClass, "void", "boolean");
   }
 
   private static void searchResults(Finder f, LineVersion.Config c) {

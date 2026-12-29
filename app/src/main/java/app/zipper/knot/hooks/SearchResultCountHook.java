@@ -182,7 +182,8 @@ public class SearchResultCountHook implements BaseHook {
       List<Object> args = chain.getArgs();
       String chatId = (String) args.get(layout.chatId);
       String keyword = (String) args.get(layout.keyword);
-      int currentCount = (Integer) args.get(layout.count);
+      int currentCount =
+          Reflect.getIntField(chain.getThisObject(), config.chat.searchResultCountField);
 
       if (currentCount == LINE_SEARCH_CAPPED_COUNT && !isOneCharacterKeyword(keyword)) {
         Integer actualCount = resolveActualCount(chatId, keyword);
@@ -307,7 +308,7 @@ public class SearchResultCountHook implements BaseHook {
       Context context = Knot.currentApplication();
       if (context == null) return null;
 
-      File dbFile = context.getDatabasePath("naver_line");
+      File dbFile = context.getDatabasePath(LineDBUtils.chatHistoryDbName(chatId));
       if (!dbFile.exists()) return null;
 
       String senderMid = SearchByMemberHook.getActiveFilterMid(chatId);
