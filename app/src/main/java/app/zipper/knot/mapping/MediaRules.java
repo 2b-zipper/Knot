@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -415,13 +416,33 @@ final class MediaRules {
                         .addField(FieldMatcher.create().name("DARK"))));
     String themeManager = Finder.outer(f.returnType(manager, c.nightMode.methodThemeMode));
     if (!themeManager.isEmpty()) {
-      c.nightMode.scheduledMessageThemeManagerClass =
-          f.cls(
+      String schedPkg =
+          Finder.packageOf(f.classUsing("DeleteScheduledMessagesConfirmPopupDialogFragment"));
+      List<String> themeCreators =
+          f.classesIn(
+              schedPkg,
               ClassMatcher.create()
-                  .addInterface(themeManager)
-                  .addField(FieldMatcher.create().type(themeManager)));
-      c.nightMode.scheduledMessageThemeDelegateField =
-          f.fieldOf(c.nightMode.scheduledMessageThemeManagerClass, themeManager);
+                  .addInterface(c.kotlin.function0Class)
+                  .addMethod(
+                      MethodMatcher.create()
+                          .name("invoke")
+                          .addUsingField(FieldMatcher.create().declaredClass(themeManager))));
+      Set<String> candidates = new LinkedHashSet<>();
+      for (String creator : themeCreators) {
+        for (MethodData inv : f.declaredMethods(creator, sig("java.lang.Object").name("invoke"))) {
+          candidates.addAll(Finder.constructs(inv));
+        }
+      }
+      if (!candidates.isEmpty()) {
+        c.nightMode.scheduledMessageThemeManagerClass =
+            f.classAmong(
+                candidates,
+                ClassMatcher.create()
+                    .addInterface(themeManager)
+                    .addField(FieldMatcher.create().type(themeManager)));
+        c.nightMode.scheduledMessageThemeDelegateField =
+            f.fieldOf(c.nightMode.scheduledMessageThemeManagerClass, themeManager);
+      }
     }
 
     // LINE sets AppCompat's default night mode from its ConfigureNightModeTask

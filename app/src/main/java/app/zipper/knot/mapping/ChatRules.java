@@ -296,7 +296,8 @@ final class ChatRules {
             .addUsingField(FieldMatcher.create().name("CHECK_FAILED"));
     c.keywordAssist.inChatEligibilityMethod = f.method(c.chat.searchPresenterClass, eligibility);
     c.keywordAssist.globalSearchViewModelClass =
-        f.cls(
+        f.returnTypeWhere(
+            "com.linecorp.line.search.impl.view.fragment.SearchResultPageFragment",
             ClassMatcher.create()
                 .addField(
                     FieldMatcher.create()

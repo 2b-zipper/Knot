@@ -5,6 +5,7 @@ import app.zipper.knot.Knot;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -46,6 +47,7 @@ final class Finder {
   private final Resources res;
   private final String pkg;
   int errors;
+  int fallbacks;
 
   private final boolean planning;
   private final Set<List<String>> plannedStrings = new LinkedHashSet<>();
@@ -123,7 +125,9 @@ final class Finder {
 
   String clsIn(String scope, ClassMatcher matcher) {
     List<String> found = classesIn(scope, matcher);
-    return found.size() == 1 ? found.get(0) : cls(matcher);
+    if (found.size() == 1) return found.get(0);
+    fallback("clsIn", scope);
+    return cls(matcher);
   }
 
   List<String> classesIn(String scope, ClassMatcher matcher) {
@@ -162,7 +166,7 @@ final class Finder {
     return hits != null ? classAmong(hits, matcher) : cls(matcher.usingEqStrings(strings));
   }
 
-  String classAmong(List<String> names, ClassMatcher matcher) {
+  String classAmong(Collection<String> names, ClassMatcher matcher) {
     if (planning) return "";
     try {
       List<ClassData> candidates = new ArrayList<>();
@@ -241,6 +245,7 @@ final class Finder {
         error(t);
       }
     }
+    fallback("classUsingIdIn", scope);
     return classDeclaring(matcher);
   }
 
@@ -273,6 +278,7 @@ final class Finder {
         error(t);
       }
     }
+    fallback("classAnnotatedIn", scope);
     return classAnnotated(strings);
   }
 
@@ -779,6 +785,7 @@ final class Finder {
         error(t);
       }
     }
+    fallback("methodDataIn", scope);
     return methodDataAnywhere(matcher);
   }
 
@@ -938,7 +945,7 @@ final class Finder {
     return fail(found.size() + " matches: " + names + (found.size() > 4 ? ", ..." : ""));
   }
 
-  private String oneName(List<String> names) {
+  String oneName(List<String> names) {
     String found = one(names);
     return found == null ? "" : found;
   }
@@ -956,6 +963,18 @@ final class Finder {
   private String none(String reason) {
     fail(reason);
     return "";
+  }
+
+  private void fallback(String kind, String scope) {
+    if (planning) return;
+    fallbacks++;
+    Knot.log(
+        "Knot: mapping fallback at "
+            + caller()
+            + ": "
+            + kind
+            + " missed "
+            + (scope.isEmpty() ? "<empty>" : scope));
   }
 
   private <T> T fail(String reason) {

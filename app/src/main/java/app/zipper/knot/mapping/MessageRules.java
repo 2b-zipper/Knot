@@ -376,16 +376,17 @@ final class MessageRules {
     u.squareEventPayloadField = f.propertyField(squareEvent, "payload");
     String squareNotifiedDestroy = f.classUsing("NotifiedDestroyMessage(chatId=");
     u.squareDestroyMessageIdField = f.propertyField(squareNotifiedDestroy, "messageId");
-    // NotifiedDestroyMessage.messageId has one external reader: its event processor
-    FieldData destroyMsgIdField =
-        f.fieldData(
-            squareNotifiedDestroy, FieldMatcher.create().name(u.squareDestroyMessageIdField));
-    if (destroyMsgIdField == null) return;
-    List<MethodData> externalReaders = new ArrayList<>();
-    for (MethodData reader : destroyMsgIdField.getReaders()) {
-      if (!squareNotifiedDestroy.equals(reader.getClassName())) externalReaders.add(reader);
-    }
-    MethodData handler = singleOrNull(externalReaders);
+    // NotifiedDestroyMessage.messageId is read by its event processor
+    String squareHandlers = Finder.packageOf(f.classUsing("SQ.MOD.RECEIVE_MESSAGE"));
+    MethodData handler =
+        f.methodDataIn(
+            squareHandlers,
+            MethodMatcher.create()
+                .addNoneOf(MethodMatcher.create().declaredClass(squareNotifiedDestroy))
+                .addUsingField(
+                    FieldMatcher.create()
+                        .declaredClass(squareNotifiedDestroy)
+                        .name(u.squareDestroyMessageIdField)));
     if (handler != null) {
       u.squareDestroyHandlerClass = handler.getClassName();
       u.methodSquareDestroyHandler = handler.getName();
