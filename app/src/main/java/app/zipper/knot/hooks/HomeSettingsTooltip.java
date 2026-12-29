@@ -26,6 +26,7 @@ import java.lang.ref.WeakReference;
 public class HomeSettingsTooltip implements BaseHook {
 
   private static final String SHOWN_KEY = "knot_settings_tooltip_shown";
+  private static final int LAYOUT_LISTENER_TAG = 0x7f7a0025;
   private static volatile PopupWindow activePopup = null;
   private static volatile WeakReference<Object> visibleTabFragment = null;
   private static volatile int[] composeIconRect = null;
@@ -145,23 +146,26 @@ public class HomeSettingsTooltip implements BaseHook {
     if (homeView.getGlobalVisibleRect(rect) && !rect.isEmpty()) {
       triggerShow(homeView, cfg);
     } else {
-      homeView
-          .getViewTreeObserver()
-          .addOnGlobalLayoutListener(
-              new ViewTreeObserver.OnGlobalLayoutListener() {
-                @Override
-                public void onGlobalLayout() {
-                  if (finished) {
-                    removeListener(homeView, this);
-                    return;
-                  }
-                  android.graphics.Rect r = new android.graphics.Rect();
-                  if (homeView.getGlobalVisibleRect(r) && !r.isEmpty()) {
-                    triggerShow(homeView, cfg);
-                    removeListener(homeView, this);
-                  }
-                }
-              });
+      if (homeView.getTag(LAYOUT_LISTENER_TAG) != null) return;
+      ViewTreeObserver.OnGlobalLayoutListener listener =
+          new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+              if (finished) {
+                homeView.setTag(LAYOUT_LISTENER_TAG, null);
+                removeListener(homeView, this);
+                return;
+              }
+              android.graphics.Rect r = new android.graphics.Rect();
+              if (homeView.getGlobalVisibleRect(r) && !r.isEmpty()) {
+                triggerShow(homeView, cfg);
+                homeView.setTag(LAYOUT_LISTENER_TAG, null);
+                removeListener(homeView, this);
+              }
+            }
+          };
+      homeView.setTag(LAYOUT_LISTENER_TAG, listener);
+      homeView.getViewTreeObserver().addOnGlobalLayoutListener(listener);
     }
   }
 
@@ -253,14 +257,24 @@ public class HomeSettingsTooltip implements BaseHook {
     View decor = host.getWindow().getDecorView();
     decor.post(
         () -> {
+          if (finished || host.isFinishing() || host.isDestroyed() || !decor.isAttachedToWindow()) {
+            return;
+          }
           if (activePopup != null && activePopup.isShowing()) return;
           LinearLayout bubble = buildBubble(host, width);
           if (bubble == null) return;
 
-          PopupWindow popup = buildPopup(bubble);
-          popup.showAtLocation(
-              decor, Gravity.TOP | Gravity.LEFT, x + width - bubble.getMeasuredWidth(), y + height);
-          activePopup = popup;
+          try {
+            PopupWindow popup = buildPopup(bubble);
+            popup.showAtLocation(
+                decor,
+                Gravity.TOP | Gravity.LEFT,
+                x + width - bubble.getMeasuredWidth(),
+                y + height);
+            activePopup = popup;
+          } catch (Throwable t) {
+            Knot.log("Knot: HomeSettingsTooltip error: " + t);
+          }
         });
   }
 
@@ -343,6 +357,7 @@ public class HomeSettingsTooltip implements BaseHook {
 
   private static void showTooltip(Activity host, View anchor, View homeView) {
     try {
+      if (host.isFinishing() || host.isDestroyed() || !anchor.isAttachedToWindow()) return;
       LinearLayout container = buildBubble(host, anchor.getWidth());
       if (container == null) return;
 

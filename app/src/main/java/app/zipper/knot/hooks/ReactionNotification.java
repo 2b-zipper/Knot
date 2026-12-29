@@ -34,6 +34,8 @@ import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 public class ReactionNotification implements BaseHook {
@@ -46,6 +48,13 @@ public class ReactionNotification implements BaseHook {
   private static final String OP_TYPE_REACTION = "NOTIFIED_SEND_REACTION";
   private static final String PKG_LINE = "jp.naver.line.android";
 
+  private static final ExecutorService reactionExecutor =
+      Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-ReactionNotif");
+            t.setDaemon(true);
+            return t;
+          });
   private static volatile String currentChatMid = null;
 
   @Override
@@ -147,31 +156,45 @@ public class ReactionNotification implements BaseHook {
             || curr.has("paidReaction");
     if (!hasReaction) return;
 
-    if (TARGET_OWN.equals(Main.options.reactionNotificationTarget.value)
-        && !LineDBUtils.isOwnMessage(messageId)) return;
-
+    long timestamp = Reflect.getLongField(op, cfg.unsend.operationCreatedTimeField);
     Context context = Knot.currentApplication();
     if (context == null) return;
+    Context appContext =
+        context.getApplicationContext() != null ? context.getApplicationContext() : context;
+    JSONObject currCopy = curr;
+    reactionExecutor.execute(
+        () -> {
+          try {
+            if (TARGET_OWN.equals(Main.options.reactionNotificationTarget.value)
+                && !LineDBUtils.isOwnMessage(messageId)) {
+              return;
+            }
+            if (chatMid.equals(currentChatMid)) return;
 
-    Bitmap reactionIcon = resolveReactionIcon(context, curr);
-    if (reactionIcon == null) {
-      reactionIcon = loadBitmapFromResource(context, "chat_ui_ic_reaction_fallback");
-    }
+            Bitmap reactionIcon = resolveReactionIcon(appContext, currCopy);
+            if (reactionIcon == null) {
+              reactionIcon = loadBitmapFromResource(appContext, "chat_ui_ic_reaction_fallback");
+            }
 
-    String reactorName = LineDBUtils.resolveMemberName(reactorMid);
-    if (reactorName == null) reactorName = reactorMid;
+            String reactorName = LineDBUtils.resolveMemberName(reactorMid);
+            if (reactorName == null) reactorName = reactorMid;
 
-    String messageSnippet = LineDBUtils.resolveMessageContent(messageId);
-    if (messageSnippet == null || messageSnippet.isEmpty()) {
-      messageSnippet = ModuleResources.get(R.string.read_history_unknown_msg);
-    }
+            String messageSnippet = LineDBUtils.resolveMessageContent(messageId);
+            if (messageSnippet == null || messageSnippet.isEmpty()) {
+              messageSnippet = ModuleResources.get(R.string.read_history_unknown_msg);
+            }
 
-    long timestamp = Reflect.getLongField(op, cfg.unsend.operationCreatedTimeField);
-    int notifId = NOTIFICATION_BASE_ID + (chatMid + messageId + reactorMid).hashCode();
+            int notifId = NOTIFICATION_BASE_ID + (chatMid + messageId + reactorMid).hashCode();
+            String title = ModuleResources.get(R.string.reaction_notif_title, reactorName);
 
-    String title = ModuleResources.get(R.string.reaction_notif_title, reactorName);
-
-    issueNotification(context, title, messageSnippet, chatMid, reactionIcon, notifId, timestamp);
+            if (!Main.options.reactionNotification.enabled || chatMid.equals(currentChatMid)) {
+              return;
+            }
+            issueNotification(
+                appContext, title, messageSnippet, chatMid, reactionIcon, notifId, timestamp);
+          } catch (Throwable ignored) {
+          }
+        });
   }
 
   private Bitmap resolveReactionIcon(Context context, JSONObject curr) {
@@ -265,8 +288,9 @@ public class ReactionNotification implements BaseHook {
     }
 
     for (String urlStr : urls) {
+      HttpURLConnection conn = null;
       try {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(3000);
         conn.setReadTimeout(3000);
         conn.setRequestProperty("User-Agent", ua);
@@ -278,6 +302,8 @@ public class ReactionNotification implements BaseHook {
           }
         }
       } catch (Exception ignored) {
+      } finally {
+        if (conn != null) conn.disconnect();
       }
     }
     return null;
@@ -286,8 +312,7 @@ public class ReactionNotification implements BaseHook {
   private Bitmap loadRawBitmapFromResource(Context context, String resName) {
     if (resName == null) return null;
     try {
-      Context lineCtx = context.createPackageContext(PKG_LINE, Context.CONTEXT_RESTRICTED);
-      Resources res = lineCtx.getResources();
+      Resources res = context.getResources();
       int resId = res.getIdentifier(resName, "raw", PKG_LINE);
       if (resId == 0) return null;
       try (InputStream is = res.openRawResource(resId)) {
@@ -301,13 +326,12 @@ public class ReactionNotification implements BaseHook {
   private Bitmap loadBitmapFromResource(Context context, String resName) {
     if (resName == null) return null;
     try {
-      Context lineCtx = context.createPackageContext(PKG_LINE, Context.CONTEXT_RESTRICTED);
-      Resources res = lineCtx.getResources();
+      Resources res = context.getResources();
       int resId = res.getIdentifier(resName, "drawable", PKG_LINE);
       if (resId == 0) return null;
       Bitmap bitmap = BitmapFactory.decodeResource(res, resId);
       if (bitmap != null) return bitmap;
-      Drawable drawable = res.getDrawable(resId, lineCtx.getTheme());
+      Drawable drawable = res.getDrawable(resId, context.getTheme());
       if (drawable == null) return null;
       int w = drawable.getIntrinsicWidth() > 0 ? drawable.getIntrinsicWidth() : 96;
       int h = drawable.getIntrinsicHeight() > 0 ? drawable.getIntrinsicHeight() : 96;
@@ -438,23 +462,25 @@ public class ReactionNotification implements BaseHook {
 
   private void clearChatNotifications(Context context, String chatMid) {
     if (chatMid == null || chatMid.isEmpty()) return;
-    NotificationManager nm =
-        (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-    if (nm == null) return;
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-      try {
-        for (StatusBarNotification sbn : nm.getActiveNotifications()) {
-          Notification n = sbn.getNotification();
-          if (n != null && CHANNEL_ID.equals(n.getChannelId())) {
-            String mid = n.extras.getString("chatMid");
-            if (chatMid.equals(mid)) {
-              nm.cancel(sbn.getId());
+    Context appCtx =
+        context.getApplicationContext() != null ? context.getApplicationContext() : context;
+    reactionExecutor.execute(
+        () -> {
+          NotificationManager nm =
+              (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+          if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+          try {
+            for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+              Notification n = sbn.getNotification();
+              if (n != null && CHANNEL_ID.equals(n.getChannelId())) {
+                String mid = n.extras.getString("chatMid");
+                if (chatMid.equals(mid)) {
+                  nm.cancel(sbn.getId());
+                }
+              }
             }
+          } catch (Throwable ignored) {
           }
-        }
-      } catch (Throwable ignored) {
-      }
-    }
+        });
   }
 }

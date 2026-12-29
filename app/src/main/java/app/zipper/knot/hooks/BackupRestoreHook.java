@@ -1,8 +1,10 @@
 package app.zipper.knot.hooks;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Handler;
@@ -62,7 +64,8 @@ public final class BackupRestoreHook {
           final boolean result = executeKnotBackup(context);
           uiHandler.post(
               () -> {
-                pd.dismiss();
+                dismissSilently(pd);
+                if (isActivityGone(context)) return;
                 notifySyncResult(
                     context,
                     result,
@@ -83,33 +86,58 @@ public final class BackupRestoreHook {
           final boolean result = executeFullRestore(context, backupFile);
           uiHandler.post(
               () -> {
-                pd.dismiss();
-                if (result) {
-                  LineTheme.applyDialogColors(
-                      new AlertDialog.Builder(context, LineTheme.dialogTheme(context))
-                          .setTitle(ModuleResources.get(R.string.restore_success))
-                          .setMessage(ModuleResources.get(R.string.manager_restart_required))
-                          .setPositiveButton(
-                              ModuleResources.get(R.string.restart_ok),
-                              (d, w) -> {
-                                RestartActivity.requestRestart(context);
-                                android.os.Process.killProcess(android.os.Process.myPid());
-                              })
-                          .setCancelable(false)
-                          .show(),
-                      context);
-                } else {
-                  notifySyncResult(
-                      context,
-                      false,
-                      ModuleResources.get(R.string.restore_success),
-                      ModuleResources.get(R.string.restore_error));
-                }
-                if (backupFile.getName().startsWith("knot_restore_")) {
-                  backupFile.delete();
+                try {
+                  dismissSilently(pd);
+                  if (isActivityGone(context)) return;
+                  if (result) {
+                    LineTheme.applyDialogColors(
+                        new AlertDialog.Builder(context, LineTheme.dialogTheme(context))
+                            .setTitle(ModuleResources.get(R.string.restore_success))
+                            .setMessage(ModuleResources.get(R.string.manager_restart_required))
+                            .setPositiveButton(
+                                ModuleResources.get(R.string.restart_ok),
+                                (d, w) -> {
+                                  RestartActivity.requestRestart(context);
+                                  android.os.Process.killProcess(android.os.Process.myPid());
+                                })
+                            .setCancelable(false)
+                            .show(),
+                        context);
+                  } else {
+                    notifySyncResult(
+                        context,
+                        false,
+                        ModuleResources.get(R.string.restore_success),
+                        ModuleResources.get(R.string.restore_error));
+                  }
+                } catch (Throwable t) {
+                  Knot.log("Knot: BackupRestoreHook dialog failed: " + t);
+                } finally {
+                  if (backupFile.getName().startsWith("knot_restore_")) {
+                    backupFile.delete();
+                  }
                 }
               });
         });
+  }
+
+  private static void dismissSilently(ProgressDialog pd) {
+    try {
+      if (pd != null && pd.isShowing()) pd.dismiss();
+    } catch (Throwable ignored) {
+    }
+  }
+
+  private static boolean isActivityGone(Context context) {
+    Context c = context;
+    while (c instanceof ContextWrapper) {
+      if (c instanceof Activity) {
+        Activity a = (Activity) c;
+        return a.isFinishing() || a.isDestroyed();
+      }
+      c = ((ContextWrapper) c).getBaseContext();
+    }
+    return false;
   }
 
   private static boolean executeKnotBackup(Context context) {

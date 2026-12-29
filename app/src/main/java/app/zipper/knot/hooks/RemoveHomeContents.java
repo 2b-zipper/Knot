@@ -97,33 +97,43 @@ public class RemoveHomeContents implements BaseHook {
           .hook(findPageDataConstructor(dataCls))
           .intercept(
               chain -> {
-                boolean feedOff = isRecommendationsHidden(config);
-                boolean svcOff = isServicesHidden(config);
-                if (!feedOff && !svcOff) return chain.proceed();
-
-                Object[] args = chain.getArgs().toArray();
-                List<?> modules = args[0] instanceof List ? (List<?>) args[0] : null;
-                if (modules != null && !modules.isEmpty()) {
-                  List<Object> filtered = new ArrayList<>();
-                  boolean changed = false;
-                  for (Object w : modules) {
-                    String type = moduleType(cfg, w);
-                    boolean remove =
-                        (feedOff && hasAnyPrefix(type, feedPrefixes))
-                            || (svcOff && hasAnyPrefix(type, svcPrefixes));
-                    if (remove) {
-                      changed = true;
-                    } else {
-                      filtered.add(w);
+                Object[] modifiedArgs = null;
+                try {
+                  boolean feedOff = isRecommendationsHidden(config);
+                  boolean svcOff = isServicesHidden(config);
+                  if (feedOff || svcOff) {
+                    Object[] args = chain.getArgs().toArray();
+                    boolean changed = false;
+                    List<?> modules = args[0] instanceof List ? (List<?>) args[0] : null;
+                    if (modules != null && !modules.isEmpty()) {
+                      List<Object> filtered = new ArrayList<>();
+                      boolean listChanged = false;
+                      for (Object w : modules) {
+                        String type = moduleType(cfg, w);
+                        boolean remove =
+                            (feedOff && hasAnyPrefix(type, feedPrefixes))
+                                || (svcOff && hasAnyPrefix(type, svcPrefixes));
+                        if (remove) {
+                          listChanged = true;
+                        } else {
+                          filtered.add(w);
+                        }
+                      }
+                      if (listChanged) {
+                        args[0] = filtered;
+                        changed = true;
+                      }
                     }
+                    if (feedOff && args.length > 5 && Boolean.TRUE.equals(args[5])) {
+                      args[5] = Boolean.FALSE;
+                      changed = true;
+                    }
+                    if (changed) modifiedArgs = args;
                   }
-                  if (changed) args[0] = filtered;
+                } catch (Throwable t) {
+                  Knot.log("Knot: RemoveHomeContents HOME26 filter error: " + t);
                 }
-
-                if (feedOff && Boolean.TRUE.equals(args[5])) {
-                  args[5] = Boolean.FALSE;
-                }
-                return chain.proceed(args);
+                return modifiedArgs != null ? chain.proceed(modifiedArgs) : chain.proceed();
               });
       Knot.log(
           "Knot: RemoveHomeContents HOME26 module filtering hooked: "
@@ -147,16 +157,25 @@ public class RemoveHomeContents implements BaseHook {
             .hook(ctor)
             .intercept(
                 chain -> {
-                  if (!homePages.contains(String.valueOf(chain.getArg(0)))
-                      || !isRecommendationsHidden(config)) {
-                    return chain.proceed();
+                  Object[] modifiedArgs = null;
+                  try {
+                    if (homePages.contains(String.valueOf(chain.getArg(0)))
+                        && isRecommendationsHidden(config)) {
+                      Object[] args = chain.getArgs().toArray();
+                      if (args[2] instanceof List) {
+                        List<Object> kept = new ArrayList<>((List<?>) args[2]);
+                        if (kept.removeIf(
+                            module ->
+                                cfg.home.homeFlexModuleType.equals(moduleType(cfg, module)))) {
+                          args[2] = kept;
+                          modifiedArgs = args;
+                        }
+                      }
+                    }
+                  } catch (Throwable t) {
+                    Knot.log("Knot: RemoveHomeContents home FLEX filter error: " + t);
                   }
-                  Object[] args = chain.getArgs().toArray();
-                  List<Object> kept = new ArrayList<>((List<?>) args[2]);
-                  kept.removeIf(
-                      module -> cfg.home.homeFlexModuleType.equals(moduleType(cfg, module)));
-                  args[2] = kept;
-                  return chain.proceed(args);
+                  return modifiedArgs != null ? chain.proceed(modifiedArgs) : chain.proceed();
                 });
       }
     } catch (Throwable t) {
@@ -165,8 +184,15 @@ public class RemoveHomeContents implements BaseHook {
   }
 
   private static String moduleType(LineVersion.Config cfg, Object module) {
-    Object body = Reflect.getObjectField(module, cfg.home.home26ModuleBodyField);
-    return (String) Reflect.callMethod(body, cfg.home.home26ModuleTypeMethod);
+    if (module == null) return null;
+    try {
+      Object body = Reflect.getObjectField(module, cfg.home.home26ModuleBodyField);
+      if (body == null) return null;
+      Object type = Reflect.callMethod(body, cfg.home.home26ModuleTypeMethod);
+      return type instanceof String ? (String) type : null;
+    } catch (Throwable ignored) {
+      return null;
+    }
   }
 
   // Parameters after isLoadingMore change between versions (26.18 added contentVersion)
@@ -301,7 +327,7 @@ public class RemoveHomeContents implements BaseHook {
   }
 
   private static void hideView(View target) {
-    target.setVisibility(View.GONE);
+    if (target.getVisibility() != View.GONE) target.setVisibility(View.GONE);
     ViewGroup.LayoutParams params = target.getLayoutParams();
     if (params != null && params.height != 0) {
       params.height = 0;

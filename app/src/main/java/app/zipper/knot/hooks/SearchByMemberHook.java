@@ -32,11 +32,13 @@ import app.zipper.knot.utils.ModuleResources;
 import app.zipper.knot.utils.SearchResultLayout;
 import io.github.libxposed.api.XposedInterface;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -60,7 +63,8 @@ public class SearchByMemberHook implements BaseHook {
 
   private static final Map<String, String> chatMemberFilter = new ConcurrentHashMap<>();
   private static final Map<String, String> chatMemberFilterName = new ConcurrentHashMap<>();
-  private static final WeakHashMap<Activity, Object> searchHeaderMap = new WeakHashMap<>();
+  private static final Map<Activity, Object> searchHeaderMap =
+      Collections.synchronizedMap(new WeakHashMap<>());
   private static final Set<String> pendingFetchAll = ConcurrentHashMap.newKeySet();
   private static final Map<String, List<Long>> cachedResults = new ConcurrentHashMap<>();
   private static final Map<String, String> cachedKeywords = new ConcurrentHashMap<>();
@@ -69,6 +73,7 @@ public class SearchByMemberHook implements BaseHook {
   private static final WeakHashMap<EditText, Boolean> watchedEditTexts = new WeakHashMap<>();
   private static final ThreadLocal<Boolean> creatingResult = new ThreadLocal<>();
   private static final AtomicLong showAllNonce = new AtomicLong();
+  private static final AtomicBoolean loadingMembers = new AtomicBoolean(false);
 
   private static volatile PopupWindow activeTooltip = null;
   private static ClassLoader appClassLoader;
@@ -218,16 +223,48 @@ public class SearchByMemberHook implements BaseHook {
       if (chatMemberFilter.containsKey(chatId)) {
         clearMemberFilter(activity, chatId, icon);
       } else {
-        List<LineDBUtils.MemberInfo> members = LineDBUtils.getChatMembers(chatId);
-        if (members.isEmpty()) {
-          Toast.makeText(
-                  activity,
-                  ModuleResources.get(R.string.search_by_member_empty),
-                  Toast.LENGTH_SHORT)
-              .show();
-          return;
-        }
-        showMemberPicker(activity, chatId, members, icon);
+        if (!loadingMembers.compareAndSet(false, true)) return;
+        WeakReference<Activity> activityRef = new WeakReference<>(activity);
+        WeakReference<ImageView> iconRef = new WeakReference<>(icon);
+        Thread loader =
+            new Thread(
+                () -> {
+                  List<LineDBUtils.MemberInfo> members;
+                  try {
+                    members = LineDBUtils.getChatMembers(chatId);
+                  } finally {
+                    loadingMembers.set(false);
+                  }
+                  Activity act = activityRef.get();
+                  if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                  act.runOnUiThread(
+                      () -> {
+                        try {
+                          if (act.isFinishing()
+                              || act.isDestroyed()
+                              || chatMemberFilter.containsKey(chatId)) {
+                            return;
+                          }
+                          if (members.isEmpty()) {
+                            Toast.makeText(
+                                    act,
+                                    ModuleResources.get(R.string.search_by_member_empty),
+                                    Toast.LENGTH_SHORT)
+                                .show();
+                            return;
+                          }
+                          ImageView iconView = iconRef.get();
+                          if (iconView != null && iconView.isAttachedToWindow()) {
+                            showMemberPicker(act, chatId, members, iconView);
+                          }
+                        } catch (Throwable t) {
+                          Knot.log("Knot: showMemberPicker error: " + t);
+                        }
+                      });
+                },
+                "Knot-ChatMembers");
+        loader.setDaemon(true);
+        loader.start();
       }
     } catch (Throwable t) {
       Knot.log("Knot: onMemberIconClicked error: " + t);
