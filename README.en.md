@@ -114,7 +114,7 @@ Expand a category to see all features and descriptions. You can also browse the 
 | Show media previews in notifications | Preview images, video thumbnails, stickers, arranged stickers, and emoji in message notifications. |
 | Hide the "Mute" notification button | Removes the "Mute" action button from LINE notifications. |
 | Add a "Mark as read" notification button | Adds a button to message notifications that marks the chat as read and dismisses its notifications, the same as "Mark as read" in the chat list. The read receipt is sent even when read avoidance is on. |
-| FCM Fix | Works around notifications not arriving on non-rooted devices. |
+| FCM Fix | Works around notifications not arriving on non-rooted devices (enabled by default on non-rooted devices). |
 | FCM Fix Mode | Sets how FCM Fix works. "Legacy (keep Legy)" keeps LINE's own streaming connection alive to deliver notifications; "FIS (certificate spoof)" spoofs the signature as the official certificate when the FCM token is issued. |
 | Re-register the FCM token | Requests a new FCM token for LINE when notifications are not arriving. |
 | Always run LINE as a foreground service | Keeps LINE running in the background. May increase battery use. |
@@ -126,12 +126,13 @@ Expand a category to see all features and descriptions. You can also browse the 
 </details>
 
 <details>
-<summary><b>Backup</b> (2)</summary>
+<summary><b>Backup</b> (3)</summary>
 
 | Feature | Description |
 | --- | --- |
-| Back up chat history | Backs up your current chat history to a chosen storage location. |
-| Restore chat history | Restores chat history from a backup file. Your current history is overwritten. |
+| Back up chat history | Backs up your current chat history locally as a ZIP file to a chosen folder. |
+| Restore chat history | Restores chat history from a local backup file (ZIP). Your current history is overwritten. |
+| Google Drive backup & Google Sign-In (non-rooted devices) | Enables LINE's built-in Google Drive chat history backup/restore, Google Sign-In, and Google account linking on non-rooted devices (Morphe MicroG). Note: always enabled (no setting toggle). |
 
 </details>
 
