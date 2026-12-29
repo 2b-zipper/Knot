@@ -100,10 +100,11 @@ public class AmoledThemeHook implements BaseHook {
     Hooker openHook =
         chain -> {
           if (!enabled()) return chain.proceed();
-          Object[] args = chain.getArgs().toArray();
-          File mapped = mapToBundle(toFile(args[0]));
+          Object first = chain.getArg(0);
+          File mapped = mapToBundle(first);
           if (mapped != null) {
-            args[0] = (args[0] instanceof File) ? mapped : mapped.getAbsolutePath();
+            Object[] args = chain.getArgs().toArray();
+            args[0] = (first instanceof File) ? mapped : mapped.getAbsolutePath();
             return chain.proceed(args);
           }
           return chain.proceed();
@@ -162,15 +163,17 @@ public class AmoledThemeHook implements BaseHook {
             BitmapFactory.class, "decodeFile", String.class, BitmapFactory.Options.class));
   }
 
-  private static File toFile(Object arg) {
-    if (arg instanceof File) return (File) arg;
-    if (arg instanceof String) return new File((String) arg);
-    return null;
-  }
-
-  private static File mapToBundle(File requested) {
-    if (requested == null) return null;
-    String name = requested.getName();
+  private static File mapToBundle(Object target) {
+    String name;
+    if (target instanceof File) {
+      name = ((File) target).getName();
+    } else if (target instanceof String) {
+      String raw = (String) target;
+      int slash = raw.lastIndexOf('/');
+      name = slash >= 0 ? raw.substring(slash + 1) : raw;
+    } else {
+      return null;
+    }
     if (name == null || name.isEmpty()) return null;
 
     boolean isThemeJson = AmoledThemeBundle.THEME_JSON.equals(name);
@@ -179,7 +182,7 @@ public class AmoledThemeHook implements BaseHook {
     boolean isImage = AmoledThemeBundle.hasImage(name);
     if (!isThemeJson && !isThemeFile && !isImage) return null;
 
-    String path = requested.getAbsolutePath();
+    String path = (target instanceof File) ? ((File) target).getAbsolutePath() : (String) target;
     if (path == null || !looksLikeThemePath(path)) return null;
 
     if (isThemeJson) return AmoledThemeBundle.themeJson();
@@ -245,6 +248,7 @@ public class AmoledThemeHook implements BaseHook {
   }
 
   private static Integer resolve(Resources res, int id) {
+    if ((id >>> 24) != 0x7f) return null;
     int[] cached = resIdCache.get(id);
     if (cached != null) return cached.length == 0 ? null : cached[0];
 

@@ -15,11 +15,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.WeakHashMap;
 
 public class RemoveAds implements BaseHook {
 
-  private static final Map<String, Boolean> adClassCache = new ConcurrentHashMap<>();
+  private static final int PENDING_HIDE_TAG = 0x7f7a0026;
+  private static final Map<Class<?>, Boolean> adClassCache =
+      Collections.synchronizedMap(new WeakHashMap<>());
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -54,12 +56,12 @@ public class RemoveAds implements BaseHook {
                 return chain.proceed();
               });
 
-      // Neither class overrides setVisibility; re-hide on draw if shown again
+      // Neither class overrides setVisibility; re-hide asynchronously after draw if shown again
       Knot.module
           .hook(Reflect.findMethodExact(ladCls, "onDrawForeground", Canvas.class))
           .intercept(
               chain -> {
-                hideAdWrapper((View) chain.getThisObject());
+                scheduleHide((View) chain.getThisObject());
                 return null;
               });
     } catch (Throwable ignored) {
@@ -73,11 +75,22 @@ public class RemoveAds implements BaseHook {
           .hook(Reflect.findMethodExact(smartCls, "dispatchDraw", Canvas.class))
           .intercept(
               chain -> {
-                hideAdWrapper((View) chain.getThisObject());
+                scheduleHide((View) chain.getThisObject());
                 return chain.proceed();
               });
     } catch (Throwable ignored) {
     }
+  }
+
+  private static void scheduleHide(View view) {
+    if (view == null || view.getVisibility() == View.GONE) return;
+    if (view.getTag(PENDING_HIDE_TAG) != null) return;
+    view.setTag(PENDING_HIDE_TAG, Boolean.TRUE);
+    view.post(
+        () -> {
+          view.setTag(PENDING_HIDE_TAG, null);
+          hideAdWrapper(view);
+        });
   }
 
   // Minor-region (e.g. Taiwan) Google ad on home / chat list; off makes LINE skip the slot itself
@@ -224,7 +237,7 @@ public class RemoveAds implements BaseHook {
             chain -> {
               Object result = chain.proceed();
               View view = (View) chain.getArg(0);
-              if (view != null && isAdComponent(view.getClass().getName())) hideAdWrapper(view);
+              if (view != null && isAdComponent(view.getClass())) hideAdWrapper(view);
               return result;
             });
   }
@@ -246,14 +259,29 @@ public class RemoveAds implements BaseHook {
   }
 
   private static void collapse(View view) {
-    view.setVisibility(View.GONE);
+    if (view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
     ViewGroup.LayoutParams lp = view.getLayoutParams();
     if (lp != null) {
-      lp.height = 0;
-      if (lp instanceof ViewGroup.MarginLayoutParams) {
-        ((ViewGroup.MarginLayoutParams) lp).setMargins(0, 0, 0, 0);
+      boolean changed = false;
+      if (lp.height != 0) {
+        lp.height = 0;
+        changed = true;
       }
-      view.setLayoutParams(lp);
+      if (lp instanceof ViewGroup.MarginLayoutParams) {
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+        if (mlp.leftMargin != 0
+            || mlp.topMargin != 0
+            || mlp.rightMargin != 0
+            || mlp.bottomMargin != 0
+            || mlp.getMarginStart() != 0
+            || mlp.getMarginEnd() != 0) {
+          mlp.setMargins(0, 0, 0, 0);
+          mlp.setMarginStart(0);
+          mlp.setMarginEnd(0);
+          changed = true;
+        }
+      }
+      if (changed) view.setLayoutParams(lp);
     }
   }
 
@@ -272,12 +300,12 @@ public class RemoveAds implements BaseHook {
     return true;
   }
 
-  private static boolean isAdComponent(String className) {
-    Boolean cached = adClassCache.get(className);
+  private static boolean isAdComponent(Class<?> cls) {
+    Boolean cached = adClassCache.get(cls);
     if (cached != null) return cached;
 
-    boolean result = performAdCheck(className);
-    adClassCache.put(className, result);
+    boolean result = performAdCheck(cls.getName());
+    adClassCache.put(cls, result);
     return result;
   }
 

@@ -10,8 +10,21 @@ import app.zipper.knot.LineVersion;
 import app.zipper.knot.LoadParam;
 import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class RemoveTabs implements BaseHook {
+
+  private static final Map<String, Integer> resIdCache = new ConcurrentHashMap<>();
+
+  private static int resId(Activity host, String name, String pkg) {
+    String key = pkg + ":" + name;
+    Integer cached = resIdCache.get(key);
+    if (cached != null) return cached;
+    int id = host.getResources().getIdentifier(name, "id", pkg);
+    resIdCache.put(key, id);
+    return id;
+  }
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -66,7 +79,7 @@ public class RemoveTabs implements BaseHook {
 
   private static void expandInteractionArea(Activity host) {
     LineVersion.Config c = LineVersion.get();
-    int rootId = host.getResources().getIdentifier(c.tabs.resContainer, "id", c.linePkg);
+    int rootId = resId(host, c.tabs.resContainer, c.linePkg);
     if (rootId == 0) return;
     ViewGroup root = host.findViewById(rootId);
     if (root == null) return;
@@ -75,37 +88,40 @@ public class RemoveTabs implements BaseHook {
       if (!(child instanceof ViewGroup) || child.getVisibility() == View.GONE) continue;
       ViewGroup tab = (ViewGroup) child;
       ViewGroup.LayoutParams lp = tab.getLayoutParams();
-      lp.width = 0;
-      tab.setLayoutParams(lp);
+      if (lp.width != 0) {
+        lp.width = 0;
+        tab.setLayoutParams(lp);
+      }
       View clickable = tab.getChildAt(tab.getChildCount() - 1);
       if (clickable != null) {
         ViewGroup.LayoutParams clp = clickable.getLayoutParams();
-        clp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-        clickable.setLayoutParams(clp);
+        if (clp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+          clp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+          clickable.setLayoutParams(clp);
+        }
       }
     }
   }
 
   private static void deactivateTab(Activity host, String resName) {
     LineVersion.Config c = LineVersion.get();
-    int id = host.getResources().getIdentifier(resName, "id", c.linePkg);
+    int id = resId(host, resName, c.linePkg);
     if (id != 0) {
       View tab = host.findViewById(id);
-      if (tab != null) tab.setVisibility(View.GONE);
+      if (tab != null && tab.getVisibility() != View.GONE) tab.setVisibility(View.GONE);
     }
-    int spacerId = host.getResources().getIdentifier(resName + "_spacer", "id", c.linePkg);
+    int spacerId = resId(host, resName + "_spacer", c.linePkg);
     if (spacerId != 0) {
       View spacer = host.findViewById(spacerId);
-      if (spacer != null) spacer.setVisibility(View.GONE);
+      if (spacer != null && spacer.getVisibility() != View.GONE) spacer.setVisibility(View.GONE);
     }
   }
 
   private static void applyCompactLayout(Activity host) {
     LineVersion.Config c = LineVersion.get();
-    int rootId = host.getResources().getIdentifier(c.tabs.resContainer, "id", c.linePkg);
-    int textId = host.getResources().getIdentifier(c.tabs.resBtnText, "id", c.linePkg);
-    int clickableId =
-        host.getResources().getIdentifier("bnb_button_clickable_area", "id", c.linePkg);
+    int rootId = resId(host, c.tabs.resContainer, c.linePkg);
+    int textId = resId(host, c.tabs.resBtnText, c.linePkg);
+    int clickableId = resId(host, "bnb_button_clickable_area", c.linePkg);
     if (rootId == 0) return;
     if (textId == 0) return;
     ViewGroup root = host.findViewById(rootId);

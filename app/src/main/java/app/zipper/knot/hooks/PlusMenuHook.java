@@ -16,8 +16,8 @@ import app.zipper.knot.utils.ModuleResources;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PlusMenuHook implements BaseHook {
 
@@ -29,7 +29,7 @@ public class PlusMenuHook implements BaseHook {
   private static final int ICON_ID_BASE = 0x64000001;
 
   private static volatile int targetDrawableId = 0;
-  private static final Map<Integer, Bitmap> iconStorage = new HashMap<>();
+  private static final Map<Integer, Bitmap> iconStorage = new ConcurrentHashMap<>();
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
