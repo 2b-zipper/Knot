@@ -73,7 +73,7 @@ Expand a category to see all features and descriptions. You can also browse the 
 | Search chats by member | Tap the magnifier icon inside the search box to pick a member and search only their messages. |
 | Search chats from one character | Lowers the minimum in-chat search length from two characters to one. |
 | Embed Search Keyword Assist in the search bar | Replaces the "Agent i Search Keyword Assist" row under the in-chat search bar with a button inside the search bar. Note: requires LINE 26.15.0 or later. |
-| Use Search Keyword Assist with LYP Premium | Removes the Agent i+ subscription requirement added in LINE 26.18.0 for Search Keyword Assist so it can still be used with LYP Premium. |
+| Use Search Keyword Assist with LYP Premium | Removes the Agent i+ subscription requirement added in LINE 26.18.2 for Search Keyword Assist so it can still be used with LYP Premium. |
 | Show seconds on chat timestamps | Adds seconds to the time shown next to each message (for example 12:34 → 12:34:56). |
 | Add a select-all button when deleting messages | Adds a button at the bottom of the message deletion screen that selects or deselects every message. |
 | Open links in the default browser | Opens URLs in your system default browser instead of the in-app browser. |

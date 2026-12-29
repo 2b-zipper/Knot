@@ -150,7 +150,7 @@
     <string name="opt_keyword_assist_in_search_bar_label">検索キーワードアシストを検索バーに埋め込む</string>
     <string name="opt_keyword_assist_in_search_bar_desc">トーク内検索の下に表示される「Agent iの検索キーワードアシスト」の行を消し、検索バーの中のボタンでオン/オフを切り替えられるようにします。※LINE 26.15.0以上のみ対応しています。</string>
     <string name="opt_keyword_assist_lyp_path_label">LYPプレミアムで検索キーワードアシストを使う</string>
-    <string name="opt_keyword_assist_lyp_path_desc">LINE 26.18.0以降で検索キーワードアシストにAgent i+の加入が求められる制限を解除し、LYPプレミアム契約のまま利用できるようにします。</string>
+    <string name="opt_keyword_assist_lyp_path_desc">LINE 26.18.2以降で検索キーワードアシストにAgent i+の加入が求められる制限を解除し、LYPプレミアム契約のまま利用できるようにします。</string>
     <string name="opt_show_seconds_in_chat_time_label">トークの時刻に秒を表示する</string>
     <string name="opt_show_seconds_in_chat_time_desc">各メッセージ横の時刻表示に秒を追加します。 (例: 12:34 → 12:34:56)</string>
     <string name="opt_select_all_in_edit_mode_label">メッセージ削除画面に全選択ボタンを追加</string>
