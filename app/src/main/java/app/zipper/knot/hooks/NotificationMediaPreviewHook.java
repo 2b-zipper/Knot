@@ -20,6 +20,8 @@ public class NotificationMediaPreviewHook implements BaseHook {
   static final String REPOST_MARKER = "knot.notification_media_preview_repost";
   static final Object NOTIFICATION_POST_LOCK = new Object();
 
+  private static final Object SESSION_LOCK = new Object();
+  private static final ThreadLocal<Boolean> cancellingStale = new ThreadLocal<>();
   private static final String SESSION_MARKER = "knot.notification_media_session";
   private static final int MEDIA_RESOLVER_THREADS = 4;
   private static final int MAX_NOTIFICATION_SESSIONS = 64;
@@ -62,43 +64,47 @@ public class NotificationMediaPreviewHook implements BaseHook {
             chain -> {
               if (!config.notificationMediaPreview.enabled) return chain.proceed();
 
+              String tag = (String) chain.getArg(0);
+              int id = (int) chain.getArg(1);
+              Notification notification = (Notification) chain.getArg(2);
+              if (!isCandidate(tag, notification)) return chain.proceed();
+
+              LineVersion.Config currentVersion = LineVersion.get();
+              if (currentVersion == null) return chain.proceed();
+              String messageId =
+                  stringExtra(notification.extras, currentVersion.notification.messageIdExtra);
+              if (!hasText(messageId)) return chain.proceed();
+
+              Notification source;
+              NotificationMediaCaptureStore.MessageData captured;
+              Object result;
               synchronized (NOTIFICATION_POST_LOCK) {
-                String tag = (String) chain.getArg(0);
-                int id = (int) chain.getArg(1);
-                Notification notification = (Notification) chain.getArg(2);
-                if (!isCandidate(tag, notification)) return chain.proceed();
-
-                LineVersion.Config currentVersion = LineVersion.get();
-                if (currentVersion == null) return chain.proceed();
-                String messageId =
-                    stringExtra(notification.extras, currentVersion.notification.messageIdExtra);
-                if (!hasText(messageId)) return chain.proceed();
-
                 Notification active =
                     StackMessageNotificationsHook.activeNotification(
                         Knot.currentApplication(), tag, id);
                 String key = sessionKey(tag, id);
-                String session = notificationSessions.get(key);
-                if (active == null
-                    || !sameNonEmpty(session, stringExtra(active.extras, SESSION_MARKER))) {
-                  session = UUID.randomUUID().toString();
+                String session;
+                synchronized (SESSION_LOCK) {
+                  session = notificationSessions.get(key);
+                  if (active == null
+                      || !sameNonEmpty(session, stringExtra(active.extras, SESSION_MARKER))) {
+                    session = UUID.randomUUID().toString();
+                  }
+                  notificationSessions.put(key, session);
                 }
-                notificationSessions.put(key, session);
-                Notification source = notification.clone();
+                source = notification.clone();
                 source.extras.putString(SESSION_MARKER, session);
-                NotificationMediaCaptureStore.MessageData captured =
-                    NotificationMediaCaptureStore.take(messageId);
-
-                Object result = chain.proceed(new Object[] {tag, id, source});
-                if (captured != null) {
-                  dispatchCaptured(tag, id, source, messageId, captured);
-                  return result;
-                }
-
-                NotificationMediaCaptureStore.register(
-                    messageId, () -> resumeAfterCapture(tag, id, source, messageId));
+                captured = NotificationMediaCaptureStore.take(messageId);
+                result = chain.proceed(new Object[] {tag, id, source});
+              }
+              if (captured != null) {
+                dispatchCaptured(tag, id, source, messageId, captured);
                 return result;
               }
+
+              NotificationMediaCaptureStore.register(
+                  messageId, () -> resumeAfterCapture(tag, id, source, messageId));
+              return result;
             });
 
     hookCancellation(String.class, int.class);
@@ -107,10 +113,10 @@ public class NotificationMediaPreviewHook implements BaseHook {
         .hook(Reflect.findMethodExact(NotificationManager.class, "cancelAll"))
         .intercept(
             chain -> {
-              synchronized (NOTIFICATION_POST_LOCK) {
+              synchronized (SESSION_LOCK) {
                 notificationSessions.clear();
-                return chain.proceed();
               }
+              return chain.proceed();
             });
   }
 
@@ -120,12 +126,14 @@ public class NotificationMediaPreviewHook implements BaseHook {
             Reflect.findMethodExact(NotificationManager.class, "cancel", (Object[]) parameterTypes))
         .intercept(
             chain -> {
-              synchronized (NOTIFICATION_POST_LOCK) {
+              if (!Boolean.TRUE.equals(cancellingStale.get())) {
                 String tag = parameterTypes.length == 2 ? (String) chain.getArg(0) : null;
                 int id = (int) chain.getArg(parameterTypes.length - 1);
-                notificationSessions.remove(sessionKey(tag, id));
-                return chain.proceed();
+                synchronized (SESSION_LOCK) {
+                  notificationSessions.remove(sessionKey(tag, id));
+                }
               }
+              return chain.proceed();
             });
   }
 
@@ -319,6 +327,7 @@ public class NotificationMediaPreviewHook implements BaseHook {
     }
   }
 
+  // Called with NOTIFICATION_POST_LOCK held.
   private static void buildAndRepost(
       Context context,
       String tag,
@@ -326,7 +335,12 @@ public class NotificationMediaPreviewHook implements BaseHook {
       Notification original,
       String messageId,
       NotificationMediaFileStore.Attachment attachment) {
-    Notification active = currentNotification(context, tag, id, original, messageId);
+    String key = sessionKey(tag, id);
+    String expectedSession = stringExtra(original.extras, SESSION_MARKER);
+    if (!isSessionAlive(key, expectedSession) || !Main.options.notificationMediaPreview.enabled) {
+      return;
+    }
+    Notification active = resolveActiveNotification(context, tag, id, messageId, expectedSession);
     if (active == null) return;
     boolean stackEnabled = Main.options.stackMessageNotifications.enabled;
     Notification enriched =
@@ -337,39 +351,61 @@ public class NotificationMediaPreviewHook implements BaseHook {
       return;
     }
 
-    Notification.Builder builder = Notification.Builder.recoverBuilder(context, enriched);
-    Bundle marker = new Bundle();
-    marker.putBoolean(REPOST_MARKER, true);
-    builder.addExtras(marker);
-    builder.setOnlyAlertOnce(true);
-    repost(context, tag, id, builder.build());
+    Notification rebuilt;
+    if (enriched.extras != null) {
+      enriched.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
+      enriched.extras.putBoolean(REPOST_MARKER, true);
+      rebuilt = enriched;
+    } else {
+      Notification.Builder builder = Notification.Builder.recoverBuilder(context, enriched);
+      Bundle marker = new Bundle();
+      marker.putBoolean(REPOST_MARKER, true);
+      builder.addExtras(marker);
+      builder.setOnlyAlertOnce(true);
+      rebuilt = builder.build();
+    }
+
+    if (!isSessionAlive(key, expectedSession)) {
+      StackMessageNotificationsHook.clearStack(tag, id);
+      return;
+    }
+    if (!Main.options.notificationMediaPreview.enabled) return;
+
+    repost(context, tag, id, rebuilt);
+    if (!isSessionAlive(key, expectedSession)) {
+      StackMessageNotificationsHook.clearStack(tag, id);
+      cancelQuietly(context, tag, id);
+    }
+  }
+
+  private static boolean isSessionAlive(String key, String expectedSession) {
+    if (!hasText(expectedSession)) return false;
+    synchronized (SESSION_LOCK) {
+      return sameNonEmpty(notificationSessions.get(key), expectedSession);
+    }
   }
 
   private static boolean isNotificationCurrent(
       String tag, int id, Notification original, String messageId) {
-    synchronized (NOTIFICATION_POST_LOCK) {
-      Context context = Knot.currentApplication();
-      return context != null && currentNotification(context, tag, id, original, messageId) != null;
-    }
+    Context context = Knot.currentApplication();
+    if (context == null || !Main.options.notificationMediaPreview.enabled) return false;
+    String expectedSession = stringExtra(original.extras, SESSION_MARKER);
+    if (!isSessionAlive(sessionKey(tag, id), expectedSession)) return false;
+    return resolveActiveNotification(context, tag, id, messageId, expectedSession) != null;
   }
 
-  // Called with NOTIFICATION_POST_LOCK held.
-  private static Notification currentNotification(
-      Context context, String tag, int id, Notification original, String messageId) {
+  private static Notification resolveActiveNotification(
+      Context context, String tag, int id, String messageId, String currentSession) {
     if (!Main.options.notificationMediaPreview.enabled) return null;
     Notification active = StackMessageNotificationsHook.activeNotification(context, tag, id);
     if (active == null || active.extras == null) {
       return null;
     }
-    if (!sameNonEmpty(
-        notificationSessions.get(sessionKey(tag, id)),
-        stringExtra(active.extras, SESSION_MARKER))) {
+    if (!sameNonEmpty(currentSession, stringExtra(active.extras, SESSION_MARKER))) {
       return null;
     }
 
-    boolean stackEnabled = Main.options.stackMessageNotifications.enabled;
-    if (!sameSession(active, original)) return null;
-    if (!stackEnabled) {
+    if (!Main.options.stackMessageNotifications.enabled) {
       LineVersion.Config currentVersion = LineVersion.get();
       if (currentVersion == null) return null;
       String activeMessageId =
@@ -391,11 +427,6 @@ public class NotificationMediaPreviewHook implements BaseHook {
 
   private static String sessionKey(String tag, int id) {
     return tag + ":" + id;
-  }
-
-  private static boolean sameSession(Notification active, Notification original) {
-    return sameNonEmpty(
-        stringExtra(active.extras, SESSION_MARKER), stringExtra(original.extras, SESSION_MARKER));
   }
 
   private static boolean isCandidate(String tag, Notification notification) {
@@ -420,6 +451,22 @@ public class NotificationMediaPreviewHook implements BaseHook {
     if (manager == null) return;
     if (tag == null) manager.notify(id, notification);
     else manager.notify(tag, id, notification);
+  }
+
+  private static void cancelQuietly(Context context, String tag, int id) {
+    try {
+      NotificationManager manager =
+          (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+      if (manager == null) return;
+      cancellingStale.set(Boolean.TRUE);
+      try {
+        if (tag == null) manager.cancel(id);
+        else manager.cancel(tag, id);
+      } finally {
+        cancellingStale.remove();
+      }
+    } catch (Throwable ignored) {
+    }
   }
 
   private static String stringExtra(Bundle extras, String key) {
