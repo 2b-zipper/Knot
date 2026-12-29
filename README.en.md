@@ -37,47 +37,114 @@ Knot is an Xposed module, currently in development, designed to improve the expe
 
 ## Features
 
-See the [full feature list](https://knot.2ipper.com/#all-features) on the Knot website.
+Expand a category to see all features and descriptions. You can also browse the full list on [knot.2ipper.com](https://knot.2ipper.com/#all-features).
 
-### Privacy
-- **Read avoidance**: Keeps chats unread when you open them. Turn it on and off from the "+" menu, and optionally mark chats as read after sending or reacting.
-- **Read history**: Records who read each message and when.
-- **Scroll preview**: Re-enables scroll preview, which was removed from LINE Labs and is now exclusive to LYP Premium.
-- **Classic long-press menu**: Shows only the menu, without the preview, when you long-press a chat in the chat list.
-- **Edit history**: Saves the previous text of edited messages so you can view it from the long-press menu.
-- **Permanent chat hiding**: Keeps hidden chats hidden even when new messages arrive.
-- **Prevent unsend**: Keeps messages on your device even after the sender unsends them.
-- **24-hour unsend limit**: Brings the unsend time limit back from one hour to 24 hours.
-- **Profile update timestamps**: Shows when a friend was added, favorited, and last updated their profile, from their profile screen.
+<details>
+<summary><b>Privacy</b> (13)</summary>
 
-### Chat
-- **Mute messages**: Re-enables mute messages, which were removed from LINE Labs and are now exclusive to LYP Premium.
-- **High-quality photos & long videos**: Sends photos at maximum quality without automatic compression or resizing, and removes the 5-minute limit on video uploads.
-- **Default camera & silent shutter**: Uses your device's default camera app instead of LINE's built-in camera, or silences the built-in camera's shutter sound.
-- **Enhanced in-chat search**: Search only a specific member's messages and search with a single character, and toggle Search Keyword Assist with a button in the search bar.
-- **Seconds in chat timestamps**: Adds seconds to the time shown next to each message (for example 12:34 → 12:34:56).
-- **Select all in edit mode**: Adds a button to the message deletion screen that selects or deselects every message.
-- **Open links in default browser**: Opens URLs in your system default browser instead of the in-app browser.
-- **Hide AI icons**: Always hides Agent i in the message field, not just for 30 days.
+| Feature | Description |
+| --- | --- |
+| Add "Read avoidance" to the plus menu | Lets you turn read avoidance on and off from the "+" menu at the top right of the Chats tab. When it is on, "Mark read after sending" and "Mark read after reacting" options appear as well. |
+| Record read history | Records who read each message and when. Open it from the book icon at the top of the chat screen or the message long-press menu. |
+| Add "Read up to here" to message long-press menu | Adds "Read up to here" to the long-press menu of unread messages so you can mark the chat as read up to the selected message. |
+| Enable scroll preview | Re-enables the scroll preview feature that was removed from LINE Labs. Note: requires LINE 26.15.0 or later. |
+| Use the classic chat list long-press menu | Shows only the menu, without the chat preview, when you long-press a chat in the chat list. Has no effect while "Enable scroll preview" is on. Note: requires LINE 26.15.0 or later. |
+| Permanently hide chats | Keeps hidden chats hidden even when new messages arrive. When it is on, a toggle to temporarily show them is added to the "+" menu at the top right of the Chats tab. While they are shown, you can unhide a chat with "Unhide" in its long-press menu. |
+| Keep unsent messages | Keeps messages on your device even after the sender unsends them. Unsent messages get an icon you can tap to see when they were withdrawn. |
+| Extend the unsend time limit | During unsend only, reports the app version as 15.16.2, the last version with a 24-hour unsend limit, so the one-hour limit goes back to 24 hours. |
+| Record message edit history | Saves the previous text whenever a message is edited and adds "Edit history" to the long-press menu of edited messages. |
+| Show icon on scheduled messages | Shows a blue clock icon next to the timestamp of scheduled messages. Tap it to view when it was scheduled. |
+| Show icon on mute messages | Shows a muted bell icon next to the timestamp of messages sent silently. |
+| Show details on profiles | Adds an ⓘ icon to the top right of a friend's profile screen. Tapping it shows the MID and the dates the friend was added, favorited, and last updated their profile. Entries with no record show "—". |
+| Prevent friend removal by Premium Block | Blocks others from hiding themselves from your friend list via Premium Block and notifies you when it happens. |
 
-### Appearance & UI
-- **Ad removal**: Hides the ads shown at the top of the chat list, on the Home screen, and elsewhere.
-- **Clean home tab**: Hides the recommended content, feed, and service list on the Home screen.
-- **Tab customization**: Hides the News/Calls, Apps, Shopping, and Wallet tabs in the bottom bar, and can also hide tab labels or widen the tap area.
-- **Clean chat header & plus menu**: Hides the "AI Friends", "OpenChat", "Calendar", and "Album" buttons at the top right of the Chats tab, and the "Agent i" button on every tab.
-- **Custom fonts**: Applies the selected font file across the whole app.
-- **Pure Black (AMOLED) theme**: Makes dark mode backgrounds pure black (#000000) and matches menus and dialogs to the same palette.
-- **Themes on secondary devices**: Shows the "Themes" entry that LINE hides when you are signed in on a sub-device.
+</details>
 
-### Notifications & Calls
-- **Reaction notifications**: Notifies you about reactions to your messages.
-- **Stacked message notifications**: Groups up to seven messages in a single notification instead of replacing the previous one.
-- **Notification media preview**: Previews images, video thumbnails, stickers, and emoji in message notifications.
-- **Mark as read from notification**: Adds a button to message notifications that marks the chat as read and dismisses the notification.
-- **Hide the "Mute" notification button**: Removes the "Mute" action button from LINE notifications.
-- **Fix delayed or missing notifications (FCM Fix)**: Works around notifications not arriving on non-rooted devices (enabled by default on non-rooted devices).
-- **Custom ringtones & ringback tones**: Replace the LINE call ringtone with any audio file, or play the default ringback tone instead of the song set by the person you call.
-- **Silent call recording**: Disables notifying the other party, onscreen recording indicators, and audio announcements when recording calls.
+<details>
+<summary><b>Chat</b> (12)</summary>
+
+| Feature | Description |
+| --- | --- |
+| Enable mute messages | Re-enables the mute message feature that was removed from LINE Labs. |
+| Improve photo send quality | Skips the automatic compression and resizing applied when sending photos, so they are sent at maximum quality — better than LINE's own "High quality" setting. |
+| Allow videos longer than 5 minutes | Removes the 5-minute limit on video uploads so you can send longer videos. |
+| Use the system camera | Uses your device's default camera app instead of the camera built into LINE. |
+| Mute the in-app camera | Silences the shutter sound of LINE's built-in camera. Has no effect while the system camera is in use. |
+| Search chats by member | Tap the magnifier icon inside the search box to pick a member and search only their messages. |
+| Search chats from one character | Lowers the minimum in-chat search length from two characters to one. |
+| Embed Search Keyword Assist in the search bar | Replaces the "Agent i Search Keyword Assist" row under the in-chat search bar with a button inside the search bar. Note: requires LINE 26.15.0 or later. |
+| Use Search Keyword Assist with LYP Premium | Removes the Agent i+ subscription requirement added in LINE 26.18.0 for Search Keyword Assist so it can still be used with LYP Premium. |
+| Show seconds on chat timestamps | Adds seconds to the time shown next to each message (for example 12:34 → 12:34:56). |
+| Add a select-all button when deleting messages | Adds a button at the bottom of the message deletion screen that selects or deselects every message. |
+| Open links in the default browser | Opens URLs in your system default browser instead of the in-app browser. |
+
+</details>
+
+<details>
+<summary><b>Appearance</b> (15)</summary>
+
+| Feature | Description |
+| --- | --- |
+| Hide ads | Hides the ads shown at the top of the chat list, on the Home screen, and elsewhere. |
+| Hide Home recommendations and feed | Hides the recommended content and feed shown on the Home screen (including HOME26). |
+| Hide the Home service list | Hides the service list shown on the Home screen. |
+| Change the Home layout | Changes which Home tab variant is used. Setting it to "HOME" restores the classic Home screen. |
+| Hide bottom tabs | Hides selected tabs from the bottom bar (News/Calls, Apps, Shopping, Wallet, OpenChat). |
+| Hide OpenChat tab recommendations | Hides banners, trending lists, categories, live talks, and other non-chat sections in the OpenChat tab, keeping only your joined OpenChats. Note: only applies in regions with an OpenChat bottom tab. |
+| Hide tab labels | Hides the text under the bottom tab icons. |
+| Extend the tab tap area | Widens the touch target of the bottom tabs so they are easier to hit. |
+| Hide header buttons | Hides selected buttons at the top right of the Chats tab (AI Friends, OpenChat, Calendar, Album (sub-devices)). |
+| Hide Agent i buttons | Hides the "Agent i" button on every tab together with the "Show Agent i in chat rooms" toggle in the chat room "+" menu. |
+| Hide Agent i in chat rooms permanently | Always hides the Agent i entry in the chat room message field. LINE normally only lets you hide it for 30 days; with this option it stays hidden regardless of that setting. |
+| Enable a custom font | Applies any font file (.ttf / .otf) across the whole app. Restart the app for it to take effect. |
+| Apply the AMOLED theme | Applies the AMOLED theme. You have to turn off "Apply the Black theme in dark mode". Menus and dialogs are matched to the AMOLED palette as well. |
+| Keep the dark UI while a theme is applied | Keeps long-press menus and dialogs dark — they otherwise turn light when a theme is applied — regardless of the "Apply the Black theme in dark mode" setting. Not needed when "Apply the AMOLED theme" is on, which already covers it. |
+| Show themes on sub-devices | Shows the "Themes" entry that LINE hides when you are signed in on a sub-device. Note: the theme shop cannot be opened; buy themes on your main device. |
+
+</details>
+
+<details>
+<summary><b>Notifications & Calls</b> (14)</summary>
+
+| Feature | Description |
+| --- | --- |
+| Reaction notifications | Notifies you about reactions to messages. Note: they are delivered when you open the app. If LINE is running as a foreground service, they arrive even while LINE is closed. |
+| Reaction notification target | Sets which messages reaction notifications cover. "All messages" notifies for every message that gets a reaction; "My messages only" notifies only for the messages you sent. |
+| Do not overwrite notifications | Groups up to seven messages in a single notification instead of replacing the previous one. |
+| Show media previews in notifications | Preview images, video thumbnails, stickers, arranged stickers, and emoji in message notifications. |
+| Hide the "Mute" notification button | Removes the "Mute" action button from LINE notifications. |
+| Add a "Mark as read" notification button | Adds a button to message notifications that marks the chat as read and dismisses its notifications, the same as "Mark as read" in the chat list. The read receipt is sent even when read avoidance is on. |
+| FCM Fix | Works around notifications not arriving on non-rooted devices. |
+| FCM Fix Mode | Sets how FCM Fix works. "Legacy (keep Legy)" keeps LINE's own streaming connection alive to deliver notifications; "FIS (certificate spoof)" spoofs the signature as the official certificate when the FCM token is issued. |
+| Re-register the FCM token | Requests a new FCM token for LINE when notifications are not arriving. |
+| Always run LINE as a foreground service | Keeps LINE running in the background. May increase battery use. |
+| Disable others' custom ringback tones | When you call someone, plays the default ringback tone instead of the song they set. |
+| Use a custom ringtone | Plays any audio file as the ringtone for incoming LINE calls. |
+| Silent call recording | Disables notifying the other party, onscreen recording indicators, and audio announcements when recording a call. Note: requires LINE 26.16.0 or later. |
+| Disable incoming calls during a call | Automatically turns off LINE's "Allow voice calls" setting while you are on a call, and restores it when the call ends. If it was already off, it stays off. |
+
+</details>
+
+<details>
+<summary><b>Backup</b> (2)</summary>
+
+| Feature | Description |
+| --- | --- |
+| Back up chat history | Backs up your current chat history to a chosen storage location. |
+| Restore chat history | Restores chat history from a backup file. Your current history is overwritten. |
+
+</details>
+
+<details>
+<summary><b>System</b> (3)</summary>
+
+| Feature | Description |
+| --- | --- |
+| Spoof the official signature | Works around failures on patched builds of LINE, such as font downloads and biometric authentication. |
+| Fix crashes after downgrading LINE | Prevents crashes after downgrading LINE to an older version. Some data that the newer version upgraded (such as caches) is deleted. Core data such as chat history is never touched. |
+| Shake to open the debug menu | Shake the device to open a menu for checking logs and hook status. |
+
+</details>
 
 ## Installation
 
