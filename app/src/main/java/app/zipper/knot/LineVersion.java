@@ -904,6 +904,9 @@ public class LineVersion {
 
       @Since("26.15.0")
       public String chatImageAiButtonMethod = "";
+
+      public String squareAiSummaryInitClass = "";
+      public String squareAiSummaryInitMethod = "";
     }
 
     public static class AgentIInChat {

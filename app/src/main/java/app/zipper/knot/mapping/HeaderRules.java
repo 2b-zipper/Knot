@@ -380,6 +380,23 @@ final class HeaderRules {
             MethodMatcher.create().addUsingField(FieldMatcher.create().name("AI_BUTTON")));
     c.searchBarAgentI.talkVisibleMethod =
         f.method(c.talkTabHeader.chatTabHeaderStateClass, sig("boolean").usingNumbers(0, 1));
+
+    String squareAiSummaryScope =
+        Finder.packageOf(
+            f.classUsing(
+                ClassMatcher.create().addMethod(MethodMatcher.create().name("invokeSuspend")),
+                "chatEmid"));
+    MethodData squareAiSummaryInit =
+        f.methodDataIn(
+            squareAiSummaryScope,
+            MethodMatcher.create()
+                .returnType("void")
+                .addUsingField(
+                    FieldMatcher.create()
+                        .declaredClass("com.linecorp.square.chat.SquareChatCategory")
+                        .name("BASE")));
+    c.searchBarAgentI.squareAiSummaryInitClass = Finder.declaring(squareAiSummaryInit);
+    c.searchBarAgentI.squareAiSummaryInitMethod = Finder.name(squareAiSummaryInit);
   }
 
   private static void openChat(Finder f, LineVersion.Config c) {
