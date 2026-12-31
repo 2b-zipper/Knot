@@ -180,7 +180,9 @@ public final class MappingHarness {
             + ", unresolved "
             + unresolved.size()
             + ", errors "
-            + result.errors);
+            + result.errors
+            + ", fallbacks "
+            + result.fallbacks);
     if (!unresolved.isEmpty()) {
       System.out.println("# unresolved: " + String.join(", ", unresolved));
     }

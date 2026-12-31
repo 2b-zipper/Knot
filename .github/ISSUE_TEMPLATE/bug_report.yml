@@ -10,6 +10,9 @@ body:
         バグ報告ありがとうございます。以下の項目をご記入ください。
         Thank you for reporting a bug. Please fill in the fields below.
 
+        ※ 他のLINE向けモジュール・パッチの名前やURLの記載はお控えください。
+        Note: Please avoid mentioning the names or URLs of other LINE modules or patches.
+
   - type: textarea
     id: description
     attributes:

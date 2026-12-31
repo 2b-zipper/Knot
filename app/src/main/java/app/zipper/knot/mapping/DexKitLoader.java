@@ -75,7 +75,7 @@ final class DexKitLoader {
       if (out.isFile() && out.length() == entry.getSize()) return out;
 
       dir.mkdirs();
-      File tmp = new File(dir, LIB_FILE + ".tmp");
+      File tmp = new File(dir, LIB_FILE + "." + android.os.Process.myPid() + ".tmp");
       try (InputStream in = apk.getInputStream(entry);
           OutputStream os = new FileOutputStream(tmp)) {
         byte[] buf = new byte[65536];
@@ -84,7 +84,7 @@ final class DexKitLoader {
       }
       if (!tmp.renameTo(out)) {
         tmp.delete();
-        return null;
+        return out.isFile() && out.length() == entry.getSize() ? out : null;
       }
       return out;
     } catch (Throwable t) {

@@ -1,8 +1,10 @@
 package app.zipper.knot.hooks;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Handler;
@@ -10,7 +12,9 @@ import android.os.Looper;
 import android.widget.Toast;
 import androidx.documentfile.provider.DocumentFile;
 import app.zipper.knot.Knot;
+import app.zipper.knot.LineVersion;
 import app.zipper.knot.R;
+import app.zipper.knot.Reflect;
 import app.zipper.knot.RestartActivity;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.LineTheme;
@@ -31,6 +35,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -44,7 +49,9 @@ public final class BackupRestoreHook {
   private static final String[] DB_SUFFIXES = {"", "-wal"};
   private static final byte[] ZIP_MAGIC = {0x50, 0x4B, 0x03, 0x04};
   private static final String MARKER_ENTRY = "knot-backup-v1";
+  private static final String FTS_REBUILD_MARKER = ".knot_fts_rebuild_pending";
   private static final int COPY_BUFFER_SIZE = 64 * 1024;
+  private static final AtomicBoolean ftsRebuildTriggered = new AtomicBoolean();
 
   public static void runBackup(Context context) {
     final ProgressDialog pd =
@@ -57,7 +64,8 @@ public final class BackupRestoreHook {
           final boolean result = executeKnotBackup(context);
           uiHandler.post(
               () -> {
-                pd.dismiss();
+                dismissSilently(pd);
+                if (isActivityGone(context)) return;
                 notifySyncResult(
                     context,
                     result,
@@ -78,33 +86,58 @@ public final class BackupRestoreHook {
           final boolean result = executeFullRestore(context, backupFile);
           uiHandler.post(
               () -> {
-                pd.dismiss();
-                if (result) {
-                  LineTheme.applyDialogColors(
-                      new AlertDialog.Builder(context, LineTheme.dialogTheme(context))
-                          .setTitle(ModuleResources.get(R.string.restore_success))
-                          .setMessage(ModuleResources.get(R.string.manager_restart_required))
-                          .setPositiveButton(
-                              ModuleResources.get(R.string.restart_ok),
-                              (d, w) -> {
-                                RestartActivity.requestRestart(context);
-                                android.os.Process.killProcess(android.os.Process.myPid());
-                              })
-                          .setCancelable(false)
-                          .show(),
-                      context);
-                } else {
-                  notifySyncResult(
-                      context,
-                      false,
-                      ModuleResources.get(R.string.restore_success),
-                      ModuleResources.get(R.string.restore_error));
-                }
-                if (backupFile.getName().startsWith("knot_restore_")) {
-                  backupFile.delete();
+                try {
+                  dismissSilently(pd);
+                  if (isActivityGone(context)) return;
+                  if (result) {
+                    LineTheme.applyDialogColors(
+                        new AlertDialog.Builder(context, LineTheme.dialogTheme(context))
+                            .setTitle(ModuleResources.get(R.string.restore_success))
+                            .setMessage(ModuleResources.get(R.string.manager_restart_required))
+                            .setPositiveButton(
+                                ModuleResources.get(R.string.restart_ok),
+                                (d, w) -> {
+                                  RestartActivity.requestRestart(context);
+                                  android.os.Process.killProcess(android.os.Process.myPid());
+                                })
+                            .setCancelable(false)
+                            .show(),
+                        context);
+                  } else {
+                    notifySyncResult(
+                        context,
+                        false,
+                        ModuleResources.get(R.string.restore_success),
+                        ModuleResources.get(R.string.restore_error));
+                  }
+                } catch (Throwable t) {
+                  Knot.log("Knot: BackupRestoreHook dialog failed: " + t);
+                } finally {
+                  if (backupFile.getName().startsWith("knot_restore_")) {
+                    backupFile.delete();
+                  }
                 }
               });
         });
+  }
+
+  private static void dismissSilently(ProgressDialog pd) {
+    try {
+      if (pd != null && pd.isShowing()) pd.dismiss();
+    } catch (Throwable ignored) {
+    }
+  }
+
+  private static boolean isActivityGone(Context context) {
+    Context c = context;
+    while (c instanceof ContextWrapper) {
+      if (c instanceof Activity) {
+        Activity a = (Activity) c;
+        return a.isFinishing() || a.isDestroyed();
+      }
+      c = ((ContextWrapper) c).getBaseContext();
+    }
+    return false;
   }
 
   private static boolean executeKnotBackup(Context context) {
@@ -192,6 +225,8 @@ public final class BackupRestoreHook {
       }
 
       for (String dbName : dbsToReplace) wipeDbFamily(context.getDatabasePath(dbName));
+      wipeFtsDatabases(
+          context, dbsToReplace.contains("naver_line"), dbsToReplace.contains("square"));
 
       entries = zip.entries();
       while (entries.hasMoreElements()) {
@@ -232,6 +267,7 @@ public final class BackupRestoreHook {
     File localDb = context.getDatabasePath("naver_line");
     try {
       wipeDbFamily(localDb);
+      wipeFtsDatabases(context, true, false);
       try (InputStream in = new FileInputStream(srcFile);
           OutputStream out = new FileOutputStream(localDb)) {
         copyStream(in, out);
@@ -256,6 +292,84 @@ public final class BackupRestoreHook {
     baseDb.delete();
     new File(baseDb.getPath() + "-wal").delete();
     new File(baseDb.getPath() + "-shm").delete();
+  }
+
+  // LINE's FTS sync worker never reconciles chat_id mismatches for surviving rowids,
+  // so restoring chat_history without clearing FTS files causes cross-chat search hits.
+  private static void wipeFtsDatabases(Context context, boolean wipeNormal, boolean wipeSquare) {
+    if (!wipeNormal && !wipeSquare) return;
+    File dbDir = context.getDatabasePath("naver_line").getParentFile();
+    if (dbDir == null || !dbDir.isDirectory()) return;
+    File[] files = dbDir.listFiles();
+    if (files == null) return;
+    for (File f : files) {
+      if (!f.isFile()) continue;
+      String name = f.getName();
+      if (!name.contains("full_text_search_message")) continue;
+      boolean isSquareFts = name.contains("_square");
+      if ((isSquareFts && wipeSquare) || (!isSquareFts && wipeNormal)) {
+        if (f.delete()) {
+          Knot.log("Knot: BackupRestore: Deleted stale FTS file " + name);
+        }
+      }
+    }
+    // Synchronous marker survives Process.killProcess on restore restart confirmation.
+    markFtsRebuildPending(dbDir);
+  }
+
+  private static void markFtsRebuildPending(File dbDir) {
+    File marker = new File(dbDir, FTS_REBUILD_MARKER);
+    try {
+      marker.createNewFile();
+    } catch (IOException e) {
+      Knot.log("Knot: BackupRestore: Failed to mark FTS rebuild: " + e);
+    }
+  }
+
+  private static File ftsRebuildMarker(Context context) {
+    File dbDir = context.getDatabasePath("naver_line").getParentFile();
+    return dbDir != null ? new File(dbDir, FTS_REBUILD_MARKER) : null;
+  }
+
+  static void runPendingFtsRebuildIfNeeded(Context context, ClassLoader classLoader) {
+    if (context == null || !context.getPackageName().equals(Knot.processName)) return;
+    File marker = ftsRebuildMarker(context);
+    if (marker == null || !marker.isFile()) return;
+    if (triggerFtsRebuildOnce(context, classLoader)) marker.delete();
+  }
+
+  static boolean triggerFtsRebuildOnce(Context context, ClassLoader classLoader) {
+    if (!ftsRebuildTriggered.compareAndSet(false, true)) return true;
+    if (triggerFtsRebuild(context, classLoader)) return true;
+    ftsRebuildTriggered.set(false);
+    return false;
+  }
+
+  private static boolean triggerFtsRebuild(Context context, ClassLoader classLoader) {
+    if (context == null) return false;
+    LineVersion.Config cfg = LineVersion.get();
+    if (cfg == null
+        || cfg.chat.ftsWorkerSchedulerClass.isEmpty()
+        || cfg.chat.methodScheduleFtsWorker.isEmpty()) {
+      return false;
+    }
+    try {
+      Context appCtx = context.getApplicationContext();
+      if (appCtx == null) appCtx = context;
+      Class<?> cls = Reflect.findClass(cfg.chat.ftsWorkerSchedulerClass, classLoader);
+      Object scheduler = Reflect.findConstructorExact(cls, Context.class).newInstance(appCtx);
+      Reflect.findMethodExact(cls, cfg.chat.methodScheduleFtsWorker, boolean.class)
+          .invoke(scheduler, Boolean.TRUE);
+      Knot.log(
+          "Knot: Scheduled immediate FTS rebuild via "
+              + cfg.chat.ftsWorkerSchedulerClass
+              + "#"
+              + cfg.chat.methodScheduleFtsWorker);
+      return true;
+    } catch (Throwable t) {
+      Knot.log("Knot: Failed to schedule FTS rebuild: " + t);
+      return false;
+    }
   }
 
   private static boolean isZipFile(File file) {

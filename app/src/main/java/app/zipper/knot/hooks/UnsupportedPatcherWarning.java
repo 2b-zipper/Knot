@@ -14,6 +14,8 @@ import app.zipper.knot.SettingsStore;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class UnsupportedPatcherWarning implements BaseHook {
 
@@ -21,6 +23,7 @@ public class UnsupportedPatcherWarning implements BaseHook {
   private static final String FORK_FRAMEWORK_NAME = "NPatch for Knot";
 
   private static volatile boolean handled;
+  private static final AtomicBoolean checking = new AtomicBoolean(false);
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -45,9 +48,29 @@ public class UnsupportedPatcherWarning implements BaseHook {
   }
 
   private static void maybeShow(Activity host, String patcher) {
-    if (handled || !SettingsStore.isConfigured()) return;
-    handled = true;
-    if (patcher.equals(SettingsStore.getString(WARNED_PATCHER_KEY, ""))) return;
+    if (handled || SettingsStore.currentTreeUri() == null) return;
+    if (!checking.compareAndSet(false, true)) return;
+    WeakReference<Activity> hostRef = new WeakReference<>(host);
+    Thread checker =
+        new Thread(
+            () -> {
+              try {
+                if (!SettingsStore.isConfigured()) return;
+                handled = true;
+                if (patcher.equals(SettingsStore.getString(WARNED_PATCHER_KEY, ""))) return;
+                Activity act = hostRef.get();
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                act.runOnUiThread(() -> show(act, patcher));
+              } finally {
+                checking.set(false);
+              }
+            },
+            "knot-patcher-warning");
+    checker.setDaemon(true);
+    checker.start();
+  }
+
+  private static void show(Activity host, String patcher) {
     if (host.isFinishing() || host.isDestroyed()) return;
     try {
       String message =

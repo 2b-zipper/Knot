@@ -57,7 +57,9 @@ public class SignatureSpoofHook implements BaseHook {
           pkgManagerClass,
           "getPackageInfo",
           chain -> {
-            String packageName = (String) chain.getArg(0);
+            Object arg0 = chain.getArg(0);
+            if (!(arg0 instanceof String)) return chain.proceed();
+            String packageName = (String) arg0;
 
             int flags = 0;
             if (chain.getArg(1) instanceof Integer) {
@@ -104,7 +106,9 @@ public class SignatureSpoofHook implements BaseHook {
   }
 
   private static byte[] rewriteOrigin(byte[] payload) {
-    if (payload == null || payload.length < 2 || payload[0] != '{') return null;
+    if (payload == null || payload.length < 2 || payload.length > 4096 || payload[0] != '{') {
+      return null;
+    }
     String text = new String(payload, StandardCharsets.UTF_8);
     int at = text.indexOf(ORIGIN_PREFIX);
     if (at < 0) return null;

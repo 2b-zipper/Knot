@@ -45,6 +45,7 @@ public class RemoveHeaderButtons implements BaseHook {
       hookImageViewerAgentButton(cfg, lpparam.classLoader);
       hookChatImageAgentButton(cfg, lpparam.classLoader);
       hookMessageContextMenuAgentItem(cfg, lpparam.classLoader);
+      hookSquareAiSummaryButton(cfg, lpparam.classLoader);
     }
 
     if (!cfg.talkTabHeader.subDeviceOpenChatButtonClass.isEmpty()) {
@@ -329,6 +330,25 @@ public class RemoveHeaderButtons implements BaseHook {
     }
   }
 
+  private static void hookSquareAiSummaryButton(LineVersion.Config cfg, ClassLoader classLoader) {
+    if (cfg.searchBarAgentI.squareAiSummaryInitClass.isEmpty()
+        || cfg.searchBarAgentI.squareAiSummaryInitMethod.isEmpty()) return;
+
+    try {
+      Class<?> cls = Reflect.findClass(cfg.searchBarAgentI.squareAiSummaryInitClass, classLoader);
+      Knot.hookAll(
+          cls,
+          cfg.searchBarAgentI.squareAiSummaryInitMethod,
+          chain -> {
+            if (Main.options.removeSearchBarAgentIButton.enabled) return null;
+            return chain.proceed();
+          });
+      Knot.log("Knot: RemoveHeaderButtons hooked OpenChat AI summary button.");
+    } catch (Throwable t) {
+      Knot.log("Knot: RemoveHeaderButtons could not hook OpenChat AI summary button: " + t);
+    }
+  }
+
   private static void hookMessageContextMenuAgentItem(
       LineVersion.Config cfg, ClassLoader classLoader) {
     if (cfg.messageEditHistory.menuListBuilderClass.isEmpty()
@@ -361,8 +381,7 @@ public class RemoveHeaderButtons implements BaseHook {
           });
       Knot.log("Knot: RemoveHeaderButtons hooked message context menu Agent i item.");
     } catch (Throwable t) {
-      Knot.log(
-          "Knot: RemoveHeaderButtons could not hook message context menu Agent i item: " + t);
+      Knot.log("Knot: RemoveHeaderButtons could not hook message context menu Agent i item: " + t);
     }
   }
 

@@ -28,10 +28,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -59,6 +65,19 @@ public class SettingsStore {
   private static final String UNSEND_HISTORY_TIME_FMT = "yyyy/MM/dd HH:mm:ss";
 
   private static final Object ioLock = new Object();
+  private static final Object docListLock = new Object();
+  private static final Object readHistoryLock = new Object();
+  private static final Object mirrorLock = new Object();
+  private static final long FLUSH_TIMEOUT_MS = 4000L;
+  private static final long READ_HISTORY_DEBOUNCE_MS = 1500L;
+  private static final long READ_HISTORY_RETRY_DELAY_MS = 5000L;
+  private static final int READ_HISTORY_MAX_RETRIES = 3;
+  private static final CopyOnWriteArrayList<Supplier<Future<?>>> flushHooks =
+      new CopyOnWriteArrayList<>();
+  private static final CopyOnWriteArrayList<Supplier<Future<?>>> readHistoryPreFlushHooks =
+      new CopyOnWriteArrayList<>();
+  private static final CopyOnWriteArrayList<Runnable> dirChangeListeners =
+      new CopyOnWriteArrayList<>();
   private static final ExecutorService saveExecutor =
       Executors.newSingleThreadExecutor(
           r -> {
@@ -66,19 +85,61 @@ public class SettingsStore {
             t.setDaemon(true);
             return t;
           });
+  private static final ScheduledExecutorService readHistoryExecutor =
+      Executors.newSingleThreadScheduledExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-ReadHistorySave");
+            t.setDaemon(true);
+            return t;
+          });
 
   private static volatile String pointerPath = null;
   private static volatile Context appContext = null;
   private static volatile Uri cachedTreeUri = null;
+  private static volatile boolean pointerChecked = false;
   private static final Map<String, Uri> cachedDocUris = new ConcurrentHashMap<>();
   private static volatile boolean docsListed = false;
   private static volatile boolean isModuleLoaded = false;
   private static volatile JSONObject cachedSettingsJson = null;
   private static volatile JSONObject cachedReadHistory = null;
+  private static Uri cachedReadHistoryTreeUri = null;
+  private static boolean readHistoryDirty = false;
+  private static int readHistoryRetryCount = 0;
+  private static long readHistoryWriteGen = 0L;
+  private static ScheduledFuture<?> pendingReadHistoryFlush = null;
   private static volatile long settingsGeneration = 0L;
   private static PendingWrite pendingWrite = null;
   private static boolean flushScheduled = false;
   private static volatile Runnable writeFailureListener = null;
+
+  public static Object readHistoryLock() {
+    return readHistoryLock;
+  }
+
+  public static Uri currentTreeUri() {
+    return ensureTreeUri();
+  }
+
+  public static void registerFlushHook(Supplier<Future<?>> hook) {
+    if (hook != null) flushHooks.addIfAbsent(hook);
+  }
+
+  public static void registerReadHistoryPreFlushHook(Supplier<Future<?>> hook) {
+    if (hook != null) readHistoryPreFlushHooks.addIfAbsent(hook);
+  }
+
+  public static void registerDirChangeListener(Runnable listener) {
+    if (listener != null) dirChangeListeners.addIfAbsent(listener);
+  }
+
+  private static void notifyDirChanged() {
+    for (Runnable listener : dirChangeListeners) {
+      try {
+        listener.run();
+      } catch (Throwable ignored) {
+      }
+    }
+  }
 
   private static final class PendingWrite {
     final long generation;
@@ -100,11 +161,29 @@ public class SettingsStore {
     appContext = activity.getApplicationContext();
     ensurePointerPath(activity);
     Uri refreshed = readTreeUri();
-    synchronized (SettingsStore.class) {
-      cachedTreeUri = refreshed;
-      cachedDocUris.clear();
-      docsListed = false;
+    if (Objects.equals(cachedTreeUri, refreshed)) {
+      if (pointerPath != null) pointerChecked = true;
+      return;
     }
+    boolean changed;
+    synchronized (SettingsStore.class) {
+      refreshed = readTreeUri();
+      changed = !Objects.equals(cachedTreeUri, refreshed);
+      if (changed) {
+        settingsGeneration++;
+        pendingWrite = null;
+        synchronized (docListLock) {
+          cachedTreeUri = refreshed;
+          cachedDocUris.clear();
+          docsListed = false;
+        }
+        resetReadHistoryCache();
+        cachedSettingsJson = null;
+        deleteMirror();
+      }
+      if (pointerPath != null) pointerChecked = true;
+    }
+    if (changed) notifyDirChanged();
   }
 
   public static void setContext(Context context) {
@@ -164,24 +243,37 @@ public class SettingsStore {
     ensurePointerPath(appContext);
     if (pointerPath == null) return;
     try {
-      // Acquire ioLock outside SettingsStore.class to match drainPendingWrites lock order.
-      synchronized (ioLock) {
-        synchronized (SettingsStore.class) {
-          settingsGeneration++;
-          pendingWrite = null;
-          try (FileWriter w = new FileWriter(pointerPath)) {
-            w.write(uriString);
-          }
+      synchronized (SettingsStore.class) {
+        settingsGeneration++;
+        pendingWrite = null;
+        writePointerAtomic(pointerPath, uriString);
+        synchronized (docListLock) {
           cachedTreeUri = Uri.parse(uriString);
           cachedDocUris.clear();
           docsListed = false;
-          cachedSettingsJson = null;
-          cachedReadHistory = null;
-          if (appContext != null) mirrorFile().delete();
         }
+        pointerChecked = true;
+        resetReadHistoryCache();
+        cachedSettingsJson = null;
+        deleteMirror();
       }
+      notifyDirChanged();
     } catch (Throwable e) {
       Knot.log("Knot: SettingsStore.setSettingsDir failed", e);
+    }
+  }
+
+  private static void writePointerAtomic(String path, String uriString) throws IOException {
+    File target = new File(path);
+    File tmp = new File(path + "." + android.os.Process.myPid() + ".tmp");
+    try (FileWriter w = new FileWriter(tmp)) {
+      w.write(uriString);
+    }
+    if (!tmp.renameTo(target)) {
+      tmp.delete();
+      try (FileWriter w = new FileWriter(target)) {
+        w.write(uriString);
+      }
     }
   }
 
@@ -190,12 +282,15 @@ public class SettingsStore {
     try {
       JSONObject json = getSettingsJson();
       for (KnotConfig.Item item : config.items) {
-        item.enabled = item.defaultEnabled();
-        item.value = item.defaultValue;
-        if (!json.has(item.key)) continue;
-        Object val = json.get(item.key);
-        if (val instanceof Boolean) item.enabled = (Boolean) val;
-        else if (val instanceof String) item.value = (String) val;
+        boolean nextEnabled = item.defaultEnabled();
+        String nextValue = item.defaultValue;
+        if (json.has(item.key)) {
+          Object val = json.get(item.key);
+          if (val instanceof Boolean) nextEnabled = (Boolean) val;
+          else if (val instanceof String) nextValue = (String) val;
+        }
+        item.enabled = nextEnabled;
+        item.value = nextValue;
       }
     } catch (Throwable ignored) {
     }
@@ -239,14 +334,14 @@ public class SettingsStore {
       try {
         writeDeflatedToTree(
             tree, SETTINGS_FILE, updated.toString().getBytes(StandardCharsets.UTF_8));
-        writeMirror(tree, updated);
+        writeMirror(tree, updated, gen);
         return true;
       } catch (Throwable e) {
         Knot.log("Knot: SettingsStore.save failed", e);
+        invalidateDocUri(tree, SETTINGS_FILE);
         synchronized (SettingsStore.class) {
           if (gen == settingsGeneration && pendingWrite == null) {
             cachedSettingsJson = prev;
-            cachedDocUris.remove(SETTINGS_FILE);
           }
         }
         return false;
@@ -255,10 +350,50 @@ public class SettingsStore {
   }
 
   public static void flush() {
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FLUSH_TIMEOUT_MS);
+    List<Future<?>> independent = new ArrayList<>();
     try {
-      saveExecutor.submit(() -> {}).get(3, TimeUnit.SECONDS);
+      independent.add(saveExecutor.submit(() -> {}));
     } catch (Throwable ignored) {
     }
+    for (Supplier<Future<?>> hook : flushHooks) {
+      try {
+        Future<?> f = hook.get();
+        if (f != null) independent.add(f);
+      } catch (Throwable ignored) {
+      }
+    }
+    List<Future<?>> preReadHistory = new ArrayList<>();
+    for (Supplier<Future<?>> hook : readHistoryPreFlushHooks) {
+      try {
+        Future<?> f = hook.get();
+        if (f != null) preReadHistory.add(f);
+      } catch (Throwable ignored) {
+      }
+    }
+    for (Future<?> f : preReadHistory) {
+      awaitFuture(f, deadline);
+    }
+    try {
+      independent.add(readHistoryExecutor.submit(SettingsStore::flushReadHistory));
+    } catch (Throwable ignored) {
+    }
+    for (Future<?> f : independent) {
+      awaitFuture(f, deadline);
+    }
+  }
+
+  private static void awaitFuture(Future<?> future, long deadlineNanos) {
+    long rem = remainingFlushMs(deadlineNanos);
+    if (rem <= 0) return;
+    try {
+      future.get(rem, TimeUnit.MILLISECONDS);
+    } catch (Throwable ignored) {
+    }
+  }
+
+  private static long remainingFlushMs(long deadlineNanos) {
+    return TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
   }
 
   public static boolean get(String key, boolean defaultValue) {
@@ -289,9 +424,10 @@ public class SettingsStore {
 
   public static void reset() {
     Uri oldTree;
+    long wipeGen;
     synchronized (SettingsStore.class) {
       oldTree = ensureTreeUri();
-      settingsGeneration++;
+      wipeGen = ++settingsGeneration;
       pendingWrite = null;
       try {
         ensurePointerPath(appContext);
@@ -301,17 +437,22 @@ public class SettingsStore {
         }
       } catch (Throwable ignored) {
       }
-      cachedTreeUri = null;
-      cachedDocUris.clear();
-      docsListed = false;
+      synchronized (docListLock) {
+        cachedTreeUri = null;
+        cachedDocUris.clear();
+        docsListed = false;
+      }
+      pointerChecked = true;
+      resetReadHistoryCache();
       cachedSettingsJson = null;
-      cachedReadHistory = null;
-      if (appContext != null) mirrorFile().delete();
+      deleteMirror();
     }
+    notifyDirChanged();
     if (oldTree != null) {
       saveExecutor.execute(
           () -> {
             synchronized (ioLock) {
+              if (wipeGen != settingsGeneration) return;
               try {
                 writeDeflatedToTree(oldTree, SETTINGS_FILE, "{}".getBytes(StandardCharsets.UTF_8));
               } catch (Throwable e) {
@@ -324,6 +465,7 @@ public class SettingsStore {
 
   private static JSONObject getSettingsJson() throws Throwable {
     if (cachedSettingsJson != null) return cachedSettingsJson;
+    if (ensureTreeUri() == null) return new JSONObject();
     synchronized (SettingsStore.class) {
       if (cachedSettingsJson != null) return cachedSettingsJson;
       JSONObject mirrored = readMirror();
@@ -341,7 +483,9 @@ public class SettingsStore {
   }
 
   private static JSONObject readShared() throws Throwable {
-    byte[] data = readDeflated(SETTINGS_FILE);
+    Uri tree = ensureTreeUri();
+    if (tree == null) return null;
+    byte[] data = readDeflatedExact(tree, SETTINGS_FILE);
     if (data == null) return null;
     String text = new String(data, StandardCharsets.UTF_8).trim();
     return text.isEmpty() ? new JSONObject() : new JSONObject(text);
@@ -367,38 +511,71 @@ public class SettingsStore {
   }
 
   private static void writeMirror(JSONObject settings) {
-    writeMirror(ensureTreeUri(), settings);
+    writeMirror(ensureTreeUri(), settings, -1L);
   }
 
-  private static void writeMirror(Uri tree, JSONObject settings) {
+  private static void deleteMirror() {
+    synchronized (mirrorLock) {
+      if (appContext != null) mirrorFile().delete();
+    }
+  }
+
+  private static void writeMirror(Uri tree, JSONObject settings, long expectedGen) {
     if (tree == null || appContext == null) return;
-    try {
-      JSONObject root = new JSONObject();
-      root.put("tree", tree.toString());
-      root.put("settings", settings);
-      File file = mirrorFile();
-      file.getParentFile().mkdirs();
-      File tmp = new File(file.getPath() + ".tmp");
-      Files.write(tmp.toPath(), root.toString().getBytes(StandardCharsets.UTF_8));
-      if (!tmp.renameTo(file)) tmp.delete();
-    } catch (Throwable t) {
-      Knot.log("Knot: settings mirror not saved: " + t);
+    synchronized (mirrorLock) {
+      if (expectedGen >= 0 && expectedGen != settingsGeneration) return;
+      if (!tree.equals(cachedTreeUri)) return;
+      try {
+        JSONObject root = new JSONObject();
+        root.put("tree", tree.toString());
+        root.put("settings", settings);
+        File file = mirrorFile();
+        file.getParentFile().mkdirs();
+        File tmp = new File(file.getPath() + "." + android.os.Process.myPid() + ".tmp");
+        Files.write(tmp.toPath(), root.toString().getBytes(StandardCharsets.UTF_8));
+        if (!tmp.renameTo(file)) tmp.delete();
+      } catch (Throwable t) {
+        Knot.log("Knot: settings mirror not saved: " + t);
+      }
+    }
+  }
+
+  private static void resetReadHistoryCache() {
+    synchronized (readHistoryLock) {
+      cachedReadHistory = null;
+      cachedReadHistoryTreeUri = null;
+      readHistoryDirty = false;
+      readHistoryRetryCount = 0;
+      readHistoryWriteGen++;
+      if (pendingReadHistoryFlush != null) {
+        pendingReadHistoryFlush.cancel(false);
+        pendingReadHistoryFlush = null;
+      }
     }
   }
 
   private static void refreshMirror() {
+    long genBefore;
     synchronized (SettingsStore.class) {
-      long genBefore = settingsGeneration;
-      try {
-        JSONObject shared = readShared();
-        if (genBefore != settingsGeneration || pendingWrite != null) return;
-        if (shared == null || shared.toString().equals(String.valueOf(cachedSettingsJson))) return;
-        cachedSettingsJson = shared;
-        writeMirror(shared);
-      } catch (Throwable t) {
-        Knot.log("Knot: settings mirror refresh failed: " + t);
-      }
+      if (pendingWrite != null) return;
+      genBefore = settingsGeneration;
     }
+    JSONObject shared;
+    try {
+      shared = readShared();
+    } catch (Throwable t) {
+      Knot.log("Knot: settings mirror refresh failed: " + t);
+      return;
+    }
+    if (shared == null) return;
+    Uri tree;
+    synchronized (SettingsStore.class) {
+      if (genBefore != settingsGeneration || pendingWrite != null) return;
+      if (shared.toString().equals(String.valueOf(cachedSettingsJson))) return;
+      cachedSettingsJson = shared;
+      tree = ensureTreeUri();
+    }
+    writeMirror(tree, shared, genBefore);
   }
 
   private static JSONObject mergedSettings(Map<String, Object> entries) throws Throwable {
@@ -453,14 +630,14 @@ public class SettingsStore {
       try {
         writeDeflatedToTree(
             job.treeUri, SETTINGS_FILE, job.jsonText.getBytes(StandardCharsets.UTF_8));
-        writeMirror(job.treeUri, new JSONObject(job.jsonText));
+        writeMirror(job.treeUri, new JSONObject(job.jsonText), job.generation);
       } catch (Throwable e) {
         Knot.log("Knot: SettingsStore.save failed", e);
+        invalidateDocUri(job.treeUri, SETTINGS_FILE);
         synchronized (SettingsStore.class) {
           failedLatest = job.generation == settingsGeneration && pendingWrite == null;
           if (failedLatest) {
             cachedSettingsJson = null;
-            cachedDocUris.remove(SETTINGS_FILE);
           }
         }
       }
@@ -471,18 +648,26 @@ public class SettingsStore {
     }
   }
 
-  public static JSONObject loadEditHistory() {
+  public static JSONObject loadEditHistoryOrNull(Uri tree) {
+    if (tree == null || appContext == null) return null;
     try {
-      return readJson(EDIT_HISTORY_FILE);
+      byte[] data = readDeflatedExact(tree, EDIT_HISTORY_FILE);
+      if (data == null) return new JSONObject();
+      String text = new String(data, StandardCharsets.UTF_8).trim();
+      return text.isEmpty() ? new JSONObject() : new JSONObject(text);
     } catch (Throwable e) {
-      return new JSONObject();
+      return null;
     }
   }
 
-  public static void saveEditHistory(JSONObject json) {
+  public static boolean saveEditHistoryJson(Uri tree, String jsonText) {
+    if (tree == null || jsonText == null) return false;
     try {
-      writeJson(EDIT_HISTORY_FILE, json);
+      writeDeflatedToTree(tree, EDIT_HISTORY_FILE, jsonText.getBytes(StandardCharsets.UTF_8));
+      return true;
     } catch (Throwable ignored) {
+      invalidateDocUri(tree, EDIT_HISTORY_FILE);
+      return false;
     }
   }
 
@@ -501,25 +686,29 @@ public class SettingsStore {
     }
   }
 
-  public static JSONObject loadUnsendHistory() {
+  public static JSONObject loadUnsendHistoryOrNull(Uri tree) {
+    if (tree == null || appContext == null) return null;
     try {
-      return readUnsendHistory();
+      DataInputStream in = openBinaryExact(tree, UNSEND_HISTORY_FILE, UNSEND_HISTORY_MAGIC);
+      if (in == null) return new JSONObject();
+      return decodeUnsendHistory(in);
     } catch (Throwable e) {
-      return new JSONObject();
+      return null;
     }
   }
 
-  public static void saveUnsendHistory(JSONObject json) {
+  public static boolean saveUnsendHistory(Uri tree, JSONObject json) {
+    if (tree == null || json == null) return false;
     try {
-      writeUnsendHistory(json);
+      writeDeflatedToTree(tree, UNSEND_HISTORY_FILE, encodeUnsendHistory(json));
+      return true;
     } catch (Throwable ignored) {
+      invalidateDocUri(tree, UNSEND_HISTORY_FILE);
+      return false;
     }
   }
 
-  private static JSONObject readUnsendHistory() throws Throwable {
-    DataInputStream in = openBinary(UNSEND_HISTORY_FILE, UNSEND_HISTORY_MAGIC);
-    if (in == null) return new JSONObject();
-
+  private static JSONObject decodeUnsendHistory(DataInputStream in) throws Throwable {
     SimpleDateFormat fmt = new SimpleDateFormat(UNSEND_HISTORY_TIME_FMT, Locale.getDefault());
     JSONObject json = new JSONObject();
     int count = readVarInt(in);
@@ -531,7 +720,7 @@ public class SettingsStore {
     return json;
   }
 
-  private static void writeUnsendHistory(JSONObject json) throws Throwable {
+  private static byte[] encodeUnsendHistory(JSONObject json) throws Throwable {
     SimpleDateFormat fmt = new SimpleDateFormat(UNSEND_HISTORY_TIME_FMT, Locale.getDefault());
 
     ByteArrayOutputStream buf = new ByteArrayOutputStream();
@@ -545,36 +734,108 @@ public class SettingsStore {
       writeVarLong(out, parseTimeSafe(fmt, json.optString(k, "")));
     }
     out.flush();
-    writeDeflated(UNSEND_HISTORY_FILE, buf.toByteArray());
+    return buf.toByteArray();
   }
 
-  public static JSONObject loadReadHistory() {
-    if (cachedReadHistory != null) return cachedReadHistory;
-    synchronized (SettingsStore.class) {
-      if (cachedReadHistory != null) return cachedReadHistory;
-      try {
-        JSONObject loaded = readReadHistory();
-        if (appContext != null && ensureTreeUri() != null) cachedReadHistory = loaded;
-        return loaded;
-      } catch (Throwable e) {
-        return new JSONObject();
+  private static void invalidateDocUri(Uri tree, String fileName) {
+    if (tree == null) return;
+    synchronized (docListLock) {
+      if (tree.equals(cachedTreeUri)) {
+        cachedDocUris.remove(fileName);
+        docsListed = false;
+      }
+    }
+  }
+
+  public static JSONObject getCachedReadHistory() {
+    synchronized (readHistoryLock) {
+      return cachedReadHistory;
+    }
+  }
+
+  public static void ensureReadHistoryLoaded() {
+    if (cachedReadHistory != null) return;
+    Uri tree = ensureTreeUri();
+    if (tree == null || appContext == null) return;
+    JSONObject loaded;
+    try {
+      loaded = readReadHistory(tree);
+    } catch (Throwable e) {
+      return;
+    }
+    synchronized (readHistoryLock) {
+      if (cachedReadHistory == null && tree.equals(cachedTreeUri)) {
+        cachedReadHistory = loaded;
+        cachedReadHistoryTreeUri = tree;
       }
     }
   }
 
   public static void saveReadHistory(JSONObject json) {
-    synchronized (SettingsStore.class) {
-      cachedReadHistory = json;
+    if (json == null) return;
+    synchronized (readHistoryLock) {
+      if (json != cachedReadHistory) return;
+      Uri tree = cachedReadHistoryTreeUri;
+      if (tree == null || !tree.equals(cachedTreeUri)) return;
+      readHistoryDirty = true;
+      readHistoryRetryCount = 0;
+      readHistoryWriteGen++;
+      if (pendingReadHistoryFlush != null) {
+        pendingReadHistoryFlush.cancel(false);
+      }
+      pendingReadHistoryFlush =
+          readHistoryExecutor.schedule(
+              SettingsStore::flushReadHistory, READ_HISTORY_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
+    }
+  }
+
+  private static void flushReadHistory() {
+    long gen;
+    Uri tree;
+    byte[] encoded;
+    synchronized (readHistoryLock) {
+      if (!readHistoryDirty || cachedReadHistory == null) return;
+      tree = cachedReadHistoryTreeUri;
+      if (tree == null) return;
+      gen = readHistoryWriteGen;
       try {
-        writeReadHistory(json);
-      } catch (Throwable ignored) {
-        cachedReadHistory = null;
+        encoded = encodeReadHistory(cachedReadHistory);
+      } catch (Throwable t) {
+        Knot.log("Knot: SettingsStore.saveReadHistory encode failed", t);
+        return;
+      }
+      readHistoryDirty = false;
+      if (pendingReadHistoryFlush != null) {
+        pendingReadHistoryFlush.cancel(false);
+        pendingReadHistoryFlush = null;
+      }
+    }
+    try {
+      writeDeflatedToTree(tree, READ_HISTORY_FILE, encoded);
+      synchronized (readHistoryLock) {
+        if (gen == readHistoryWriteGen) readHistoryRetryCount = 0;
+      }
+    } catch (Throwable t) {
+      Knot.log("Knot: SettingsStore.saveReadHistory failed", t);
+      invalidateDocUri(tree, READ_HISTORY_FILE);
+      synchronized (readHistoryLock) {
+        if (gen == readHistoryWriteGen) {
+          readHistoryDirty = true;
+          if (readHistoryRetryCount < READ_HISTORY_MAX_RETRIES) {
+            readHistoryRetryCount++;
+            pendingReadHistoryFlush =
+                readHistoryExecutor.schedule(
+                    SettingsStore::flushReadHistory,
+                    READ_HISTORY_RETRY_DELAY_MS,
+                    TimeUnit.MILLISECONDS);
+          }
+        }
       }
     }
   }
 
-  private static JSONObject readReadHistory() throws Throwable {
-    DataInputStream in = openBinary(READ_HISTORY_FILE, READ_HISTORY_MAGIC);
+  private static JSONObject readReadHistory(Uri tree) throws Throwable {
+    DataInputStream in = openBinaryExact(tree, READ_HISTORY_FILE, READ_HISTORY_MAGIC);
     if (in == null) return new JSONObject();
 
     String[] strings = readStringTable(in);
@@ -639,7 +900,7 @@ public class SettingsStore {
     return msg;
   }
 
-  private static void writeReadHistory(JSONObject json) throws Throwable {
+  private static byte[] encodeReadHistory(JSONObject json) throws IOException {
     SimpleDateFormat fmt = new SimpleDateFormat(READ_HISTORY_TIME_FMT, Locale.getDefault());
 
     LinkedHashMap<String, Integer> table = new LinkedHashMap<>();
@@ -663,7 +924,7 @@ public class SettingsStore {
     writeStringTable(out, table);
     out.write(payloadBuf.toByteArray());
     out.flush();
-    writeDeflated(READ_HISTORY_FILE, finalBuf.toByteArray());
+    return finalBuf.toByteArray();
   }
 
   private static void writeChat(
@@ -746,31 +1007,28 @@ public class SettingsStore {
   }
 
   private static Uri ensureTreeUri() {
-    if (cachedTreeUri != null) return cachedTreeUri;
-    Uri uri = readTreeUri();
-    if (uri != null) cachedTreeUri = uri;
-    return uri;
-  }
-
-  private static Uri getDocUri(String fileName, boolean createIfMissing) throws Throwable {
-    return getDocUri(ensureTreeUri(), fileName, createIfMissing);
+    Uri existing = cachedTreeUri;
+    if (existing != null || pointerChecked) return existing;
+    synchronized (SettingsStore.class) {
+      if (cachedTreeUri != null || pointerChecked) return cachedTreeUri;
+      long gen = settingsGeneration;
+      ensurePointerPath(appContext);
+      Uri uri = readTreeUri();
+      if (gen == settingsGeneration) {
+        synchronized (docListLock) {
+          if (cachedTreeUri == null) cachedTreeUri = uri;
+        }
+        if (pointerPath != null) pointerChecked = true;
+      }
+      return cachedTreeUri;
+    }
   }
 
   private static Uri getDocUri(Uri treeUri, String fileName, boolean createIfMissing)
       throws Throwable {
     if (treeUri == null || appContext == null) return null;
 
-    boolean usesActiveTree = treeUri.equals(cachedTreeUri);
-    Uri resolved;
-    if (usesActiveTree) {
-      resolved = cachedDocUris.get(fileName);
-      if (resolved != null) return resolved;
-      // A write lists again, so a file another LINE process created is not made twice
-      listDocs(treeUri, createIfMissing);
-      resolved = cachedDocUris.get(fileName);
-    } else {
-      resolved = findChildDocUri(treeUri, fileName);
-    }
+    Uri resolved = resolveExistingDocUri(treeUri, fileName, createIfMissing);
     if (resolved != null || !createIfMissing) return resolved;
 
     ContentResolver resolver = appContext.getContentResolver();
@@ -779,8 +1037,36 @@ public class SettingsStore {
     Uri newUri =
         DocumentsContract.createDocument(
             resolver, parentDocUri, "application/octet-stream", fileName);
-    if (newUri != null && treeUri.equals(cachedTreeUri)) cachedDocUris.put(fileName, newUri);
+    if (newUri != null) {
+      synchronized (docListLock) {
+        if (treeUri.equals(cachedTreeUri)) cachedDocUris.put(fileName, newUri);
+      }
+    }
     return newUri;
+  }
+
+  private static Uri resolveExistingDocUri(Uri treeUri, String fileName, boolean refreshIfMissing)
+      throws IOException {
+    synchronized (docListLock) {
+      if (treeUri.equals(cachedTreeUri)) {
+        Uri cached = cachedDocUris.get(fileName);
+        if (cached != null) return cached;
+        // A write lists again, so a file another LINE process created is not made twice
+        if (!docsListed || refreshIfMissing) {
+          try (Cursor cursor = queryTreeChildren(treeUri)) {
+            if (cursor == null) throw new IOException("SAF directory query returned null");
+            while (cursor.moveToNext()) {
+              cachedDocUris.put(
+                  cursor.getString(1),
+                  DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0)));
+            }
+            docsListed = true;
+          }
+        }
+        return cachedDocUris.get(fileName);
+      }
+    }
+    return findChildDocUriExact(treeUri, fileName);
   }
 
   private static Cursor queryTreeChildren(Uri treeUri) {
@@ -799,9 +1085,9 @@ public class SettingsStore {
             null);
   }
 
-  private static Uri findChildDocUri(Uri treeUri, String fileName) {
+  private static Uri findChildDocUriExact(Uri treeUri, String fileName) throws IOException {
     try (Cursor cursor = queryTreeChildren(treeUri)) {
-      if (cursor == null) return null;
+      if (cursor == null) throw new IOException("SAF directory query returned null");
       while (cursor.moveToNext()) {
         if (fileName.equals(cursor.getString(1))) {
           return DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
@@ -809,19 +1095,6 @@ public class SettingsStore {
       }
     }
     return null;
-  }
-
-  private static synchronized void listDocs(Uri treeUri, boolean again) {
-    if (docsListed && !again) return;
-    try (Cursor cursor = queryTreeChildren(treeUri)) {
-      if (cursor == null || !treeUri.equals(cachedTreeUri)) return;
-      while (cursor.moveToNext()) {
-        cachedDocUris.put(
-            cursor.getString(1),
-            DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0)));
-      }
-      docsListed = true;
-    }
   }
 
   private static JSONObject readJson(String fileName) throws Throwable {
@@ -836,8 +1109,17 @@ public class SettingsStore {
   }
 
   private static byte[] readDeflated(String fileName) throws Throwable {
-    Uri docUri = getDocUri(fileName, false);
-    if (docUri == null || appContext == null) return null;
+    try {
+      return readDeflatedExact(ensureTreeUri(), fileName);
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  private static byte[] readDeflatedExact(Uri treeUri, String fileName) throws Throwable {
+    if (treeUri == null || appContext == null) throw new IllegalStateException("Not configured");
+    Uri docUri = getDocUri(treeUri, fileName, false);
+    if (docUri == null) return null;
     try (InputStream is = appContext.getContentResolver().openInputStream(docUri);
         InflaterInputStream iis = new InflaterInputStream(is)) {
       ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -846,7 +1128,8 @@ public class SettingsStore {
       while ((n = iis.read(buf)) != -1) bos.write(buf, 0, n);
       return bos.toByteArray();
     } catch (Throwable t) {
-      return null;
+      invalidateDocUri(treeUri, fileName);
+      throw t;
     }
   }
 
@@ -859,7 +1142,7 @@ public class SettingsStore {
     Uri docUri = getDocUri(treeUri, fileName, true);
     if (docUri == null || appContext == null) throw new IllegalStateException("Not configured");
     try (OutputStream os = appContext.getContentResolver().openOutputStream(docUri, "wt")) {
-      Deflater def = new Deflater(Deflater.BEST_COMPRESSION);
+      Deflater def = new Deflater(Deflater.DEFAULT_COMPRESSION);
       try (DeflaterOutputStream dos = new DeflaterOutputStream(os, def)) {
         dos.write(data);
       } finally {
@@ -868,8 +1151,9 @@ public class SettingsStore {
     }
   }
 
-  private static DataInputStream openBinary(String fileName, byte[] magic) throws Throwable {
-    byte[] raw = readDeflated(fileName);
+  private static DataInputStream openBinaryExact(Uri treeUri, String fileName, byte[] magic)
+      throws Throwable {
+    byte[] raw = readDeflatedExact(treeUri, fileName);
     if (raw == null || raw.length < magic.length) return null;
     for (int i = 0; i < magic.length; i++) if (raw[i] != magic[i]) return null;
     return new DataInputStream(

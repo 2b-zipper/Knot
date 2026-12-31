@@ -149,6 +149,10 @@ final class HeaderRules {
         f.classUsing(ClassMatcher.create().superClass(cardBase), "RecentlyUsedService(id=");
     c.home.home26CalendarCardClass =
         f.classUsing(ClassMatcher.create().superClass(cardBase), "Calendar(id=");
+    c.home.home26ManualCardClass =
+        f.classUsing(ClassMatcher.create().superClass(cardBase), "Manual(id=");
+    c.home.home26StickerCardClass =
+        f.classUsing(ClassMatcher.create().superClass(cardBase), "Sticker(id=");
 
     c.home26NavIcon.agentDrawableId = f.id("drawable", "home26_navi_top_agent");
     c.home26NavIcon.settingsDrawableId = f.id("drawable", "navi_top_setting");
@@ -192,6 +196,10 @@ final class HeaderRules {
     c.ads.chatTabAdEnabledMethod =
         f.getter(
             c.ads.chatTabConfigClass, f.propertyField(c.ads.chatTabConfigClass, "isAdRcEnabled"));
+    c.ads.calendarConfigClass = f.classUsing("CalendarConfiguration(isEnabled=", ", isAdEnabled=");
+    c.ads.calendarAdEnabledMethod =
+        f.getter(
+            c.ads.calendarConfigClass, f.propertyField(c.ads.calendarConfigClass, "isAdEnabled"));
 
     String keyboardRepoIface =
         Finder.outer(
@@ -236,11 +244,34 @@ final class HeaderRules {
             squareAdScreenEnum,
             "java.lang.String",
             null);
+    c.ads.squareAdPositionEnumClass =
+        f.clsIn(
+            Finder.packageOf(c.ads.squareAdPlatformEnumClass),
+            ClassMatcher.create()
+                .superClass("java.lang.Enum")
+                .addField(FieldMatcher.create().name("HEADER"))
+                .addField(FieldMatcher.create().name("EMBEDDED")));
+    MethodMatcher squareAdPosMatcher =
+        sig("java.lang.Enum", "java.lang.String", null)
+            .addUsingField(
+                FieldMatcher.create()
+                    .declaredClass(c.ads.squareAdPositionEnumClass)
+                    .name("EMBEDDED"));
+    c.ads.squareAdPositionClass =
+        f.clsIn(
+            Finder.packageOf(c.ads.squareAdPlatformClass),
+            ClassMatcher.create().addMethod(squareAdPosMatcher));
+    c.ads.squareAdPositionMethod = f.method(c.ads.squareAdPositionClass, squareAdPosMatcher);
   }
 
   private static void agentI(Finder f, LineVersion.Config c) {
+    String toggleAnchor =
+        f.classUsing(
+            "suspendConversion0(Lkotlin/jvm/functions/Function1;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;");
+    String toggleFallbackAnchor = f.classUsing("sendAiTalkDisplayButtonClickEvent(Z)V");
     c.agentIInChat.toggleComposableClass =
-        f.classUsingId(
+        f.classUsingIdIn(
+            Finder.packageOf(toggleAnchor.isEmpty() ? toggleFallbackAnchor : toggleAnchor),
             MethodMatcher.create()
                 .modifiers(Modifier.STATIC)
                 .returnType("void")
@@ -349,6 +380,23 @@ final class HeaderRules {
             MethodMatcher.create().addUsingField(FieldMatcher.create().name("AI_BUTTON")));
     c.searchBarAgentI.talkVisibleMethod =
         f.method(c.talkTabHeader.chatTabHeaderStateClass, sig("boolean").usingNumbers(0, 1));
+
+    String squareAiSummaryScope =
+        Finder.packageOf(
+            f.classUsing(
+                ClassMatcher.create().addMethod(MethodMatcher.create().name("invokeSuspend")),
+                "chatEmid"));
+    MethodData squareAiSummaryInit =
+        f.methodDataIn(
+            squareAiSummaryScope,
+            MethodMatcher.create()
+                .returnType("void")
+                .addUsingField(
+                    FieldMatcher.create()
+                        .declaredClass("com.linecorp.square.chat.SquareChatCategory")
+                        .name("BASE")));
+    c.searchBarAgentI.squareAiSummaryInitClass = Finder.declaring(squareAiSummaryInit);
+    c.searchBarAgentI.squareAiSummaryInitMethod = Finder.name(squareAiSummaryInit);
   }
 
   private static void openChat(Finder f, LineVersion.Config c) {

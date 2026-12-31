@@ -29,7 +29,7 @@ import java.util.List;
 public final class AboutPage {
 
   private static final String[][] CONTRIBUTOR_SECTIONS = {
-    {"2b-zipper", "Nich87"}, {"atuy1219", "nmu-nyasan"},
+    {"2b-zipper", "Nich87"}, {"atuy1219", "nmu-nyasan", "scully06"},
   };
 
   private static final int[] CONTRIBUTOR_SECTION_TITLES = {

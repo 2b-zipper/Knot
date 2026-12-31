@@ -184,7 +184,14 @@ public final class ModuleResources {
   // Opens the module APK at startup before an in-place update can unlink its startup path
   private static void warmup() {
     resourcesFor(LANGUAGE_SYSTEM);
-    for (String tag : SUPPORTED_LANGUAGES) resourcesFor(tag);
+    Thread t =
+        new Thread(
+            () -> {
+              for (String tag : SUPPORTED_LANGUAGES) resourcesFor(tag);
+            },
+            "Knot-ResWarmup");
+    t.setDaemon(true);
+    t.start();
   }
 
   // Each translation names itself; Locale.getDisplayName would render zh-Hant as "中文 (繁體)"
@@ -220,7 +227,11 @@ public final class ModuleResources {
     synchronized (ModuleResources.class) {
       Resources existing = cachedByKey.get(key);
       if (existing != null) return existing;
-      Resources built = build(lang, target);
+    }
+    Resources built = build(lang, target);
+    synchronized (ModuleResources.class) {
+      Resources existing = cachedByKey.get(key);
+      if (existing != null) return existing;
       if (built != null) {
         cachedByKey.put(key, built);
         return built;

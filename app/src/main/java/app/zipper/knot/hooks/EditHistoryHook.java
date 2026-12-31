@@ -2,6 +2,8 @@ package app.zipper.knot.hooks;
 
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Looper;
 import android.widget.ImageView;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
@@ -19,11 +21,19 @@ import java.lang.reflect.Proxy;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -35,9 +45,25 @@ public class EditHistoryHook implements BaseHook {
   private static final String APPCOMPAT_IMAGE_VIEW = "androidx.appcompat.widget.AppCompatImageView";
   private static final String TIME_FMT = "yyyy/MM/dd HH:mm:ss";
 
+  private static final long SAVE_RETRY_DELAY_MS = 5000L;
+  private static final int SAVE_MAX_RETRIES = 3;
   private static final Map<String, JSONArray> cache = new ConcurrentHashMap<>();
+  private static final Set<String> deletedIds = new HashSet<>();
   private static final Object persistLock = new Object();
+  private static final AtomicBoolean savePending = new AtomicBoolean(false);
+  private static final ScheduledExecutorService historyExecutor =
+      Executors.newSingleThreadScheduledExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-EditHistory");
+            t.setDaemon(true);
+            return t;
+          });
   private static volatile boolean loaded = false;
+  private static volatile Uri loadedTreeUri = null;
+  private static Uri activeTreeUri = null;
+  private static boolean dirty = false;
+  private static int retryCount = 0;
+  private static ScheduledFuture<?> pendingRetry = null;
   private static LineVersion.Config.MessageEditHistory cfg;
   private static volatile Object menuItem;
   private static volatile Object menuAction;
@@ -49,7 +75,9 @@ public class EditHistoryHook implements BaseHook {
     if (version == null || version.messageEditHistory.editRequestClass.isEmpty()) return;
     cfg = version.messageEditHistory;
 
-    new Thread(EditHistoryHook::loadCache, "Knot-EditHistory").start();
+    SettingsStore.registerFlushHook(EditHistoryHook::flushAsync);
+    SettingsStore.registerDirChangeListener(EditHistoryHook::onDirChanged);
+    historyExecutor.execute(EditHistoryHook::loadCache);
     hookCapture(lpparam.classLoader);
     hookMenu(lpparam.classLoader);
     hookIcon(lpparam.classLoader);
@@ -80,8 +108,9 @@ public class EditHistoryHook implements BaseHook {
 
   private static void record(String msgId, String newText) {
     if (msgId.isEmpty() || "null".equals(msgId)) return;
-    loadCache();
+    if (Looper.myLooper() != Looper.getMainLooper()) loadCache();
     synchronized (persistLock) {
+      syncActiveTreeLocked(SettingsStore.currentTreeUri());
       JSONArray versions = cache.get(msgId);
       try {
         if (versions == null) {
@@ -249,45 +278,163 @@ public class EditHistoryHook implements BaseHook {
 
   public static JSONArray historyFor(String msgId) {
     if (msgId == null) return null;
-    loadCache();
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      loadCache();
+    } else if (!loaded) {
+      historyExecutor.execute(EditHistoryHook::loadCache);
+    }
     return cache.get(msgId);
   }
 
   public static void clearHistory(String msgId) {
     if (msgId == null) return;
-    loadCache();
     synchronized (persistLock) {
+      syncActiveTreeLocked(SettingsStore.currentTreeUri());
+      if (!loaded) deletedIds.add(msgId);
       cache.remove(msgId);
       persist();
     }
   }
 
-  private static void loadCache() {
-    if (loaded) return;
-    synchronized (persistLock) {
-      if (loaded) return;
-      try {
-        JSONObject json = SettingsStore.loadEditHistory();
-        Iterator<String> keys = json.keys();
-        while (keys.hasNext()) {
-          String id = keys.next();
-          JSONArray versions = json.optJSONArray(id);
-          if (versions != null) cache.put(id, versions);
-        }
-      } catch (Throwable ignored) {
-      }
-      loaded = true;
+  private static void syncActiveTreeLocked(Uri current) {
+    if (activeTreeUri != null && !activeTreeUri.equals(current)) {
+      cache.clear();
+      deletedIds.clear();
+      loaded = false;
+      loadedTreeUri = null;
+      dirty = false;
+      retryCount = 0;
+      cancelRetryLocked();
+    }
+    activeTreeUri = current;
+  }
+
+  private static void cancelRetryLocked() {
+    if (pendingRetry != null) {
+      pendingRetry.cancel(false);
+      pendingRetry = null;
     }
   }
 
-  private static void persist() {
-    try {
-      JSONObject json = new JSONObject();
-      for (Map.Entry<String, JSONArray> entry : cache.entrySet()) {
-        json.put(entry.getKey(), entry.getValue());
+  private static void scheduleRetryLocked() {
+    if (retryCount >= SAVE_MAX_RETRIES) return;
+    cancelRetryLocked();
+    retryCount++;
+    pendingRetry =
+        historyExecutor.schedule(
+            EditHistoryHook::saveIfDirty, SAVE_RETRY_DELAY_MS, TimeUnit.MILLISECONDS);
+  }
+
+  private static void onDirChanged() {
+    synchronized (persistLock) {
+      syncActiveTreeLocked(SettingsStore.currentTreeUri());
+    }
+    historyExecutor.execute(EditHistoryHook::loadCache);
+  }
+
+  private static void loadCache() {
+    Uri tree = SettingsStore.currentTreeUri();
+    if (tree == null) return;
+    synchronized (persistLock) {
+      if (loaded && tree.equals(loadedTreeUri)) return;
+    }
+    JSONObject json = SettingsStore.loadEditHistoryOrNull(tree);
+    if (json == null) return;
+    boolean shouldFlush;
+    synchronized (persistLock) {
+      if (!tree.equals(SettingsStore.currentTreeUri())) return;
+      syncActiveTreeLocked(tree);
+      if (loaded && tree.equals(loadedTreeUri)) return;
+      try {
+        Iterator<String> keys = json.keys();
+        while (keys.hasNext()) {
+          String id = keys.next();
+          if (deletedIds.contains(id)) continue;
+          JSONArray versions = json.optJSONArray(id);
+          if (versions == null) continue;
+          JSONArray mem = cache.get(id);
+          cache.put(id, mem == null ? versions : mergeVersions(versions, mem));
+        }
+        deletedIds.clear();
+      } catch (Throwable ignored) {
       }
-      SettingsStore.saveEditHistory(json);
-    } catch (Throwable ignored) {
+      loadedTreeUri = tree;
+      loaded = true;
+      shouldFlush = dirty;
+    }
+    if (shouldFlush) scheduleSave();
+  }
+
+  private static JSONArray mergeVersions(JSONArray diskVersions, JSONArray memVersions) {
+    JSONArray merged = new JSONArray();
+    for (int i = 0; i < diskVersions.length(); i++) {
+      Object item = diskVersions.opt(i);
+      if (item != null) merged.put(item);
+    }
+    String lastDiskText = lastText(diskVersions);
+    int start = 0;
+    if (lastDiskText != null && memVersions.length() > 0) {
+      JSONObject firstMem = memVersions.optJSONObject(0);
+      if (firstMem != null && lastDiskText.equals(firstMem.optString("t", null))) {
+        start = 1;
+      }
+    }
+    for (int i = start; i < memVersions.length(); i++) {
+      Object item = memVersions.opt(i);
+      if (item != null) merged.put(item);
+    }
+    return merged;
+  }
+
+  public static Future<?> flushAsync() {
+    return historyExecutor.submit(EditHistoryHook::saveIfDirty);
+  }
+
+  private static void persist() {
+    dirty = true;
+    retryCount = 0;
+    cancelRetryLocked();
+    scheduleSave();
+  }
+
+  private static void scheduleSave() {
+    if (!savePending.compareAndSet(false, true)) return;
+    historyExecutor.execute(EditHistoryHook::saveIfDirty);
+  }
+
+  private static void saveIfDirty() {
+    savePending.set(false);
+    loadCache();
+    Uri tree;
+    String payload;
+    synchronized (persistLock) {
+      if (!dirty) return;
+      if (!loaded) {
+        if (SettingsStore.currentTreeUri() != null) scheduleRetryLocked();
+        return;
+      }
+      tree = loadedTreeUri;
+      if (tree == null || !tree.equals(SettingsStore.currentTreeUri())) return;
+      cancelRetryLocked();
+      try {
+        JSONObject json = new JSONObject();
+        for (Map.Entry<String, JSONArray> entry : cache.entrySet()) {
+          json.put(entry.getKey(), entry.getValue());
+        }
+        payload = json.toString();
+      } catch (Throwable ignored) {
+        return;
+      }
+      dirty = false;
+    }
+    boolean ok = SettingsStore.saveEditHistoryJson(tree, payload);
+    synchronized (persistLock) {
+      if (ok) {
+        if (tree.equals(loadedTreeUri)) retryCount = 0;
+      } else if (tree.equals(loadedTreeUri) && tree.equals(SettingsStore.currentTreeUri())) {
+        dirty = true;
+        scheduleRetryLocked();
+      }
     }
   }
 

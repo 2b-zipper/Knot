@@ -107,7 +107,7 @@
     <string name="opt_prevent_mark_as_read_label">プラスメニューに「既読を回避」を追加</string>
     <string name="opt_prevent_mark_as_read_desc">トークタブ右上の「+」メニューから既読の回避をON/OFFできるようになります。ONにすると「送信後に既読」「リアクション後に既読」オプションも表示されます。</string>
     <string name="opt_record_read_history_label">既読履歴を記録</string>
-    <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンや、自分のメッセージの長押しメニューから確認できます。</string>
+    <string name="opt_record_read_history_desc">誰がいつメッセージを既読にしたかを記録します。チャット画面上部の本アイコンや、メッセージの長押しメニューから確認できます。</string>
     <string name="opt_mark_read_up_to_label">メッセージ長押しメニューに「ここまで既読」を追加</string>
     <string name="opt_mark_read_up_to_desc">未読メッセージの長押しメニューに「ここまで既読」を追加し、選択したメッセージまで既読にできるようにします。</string>
     <string name="mark_read_up_to_title">ここまで既読</string>
@@ -149,6 +149,8 @@
     <string name="opt_search_min_1_char_desc">トーク内検索の最低文字数を2文字から1文字に緩和します。</string>
     <string name="opt_keyword_assist_in_search_bar_label">検索キーワードアシストを検索バーに埋め込む</string>
     <string name="opt_keyword_assist_in_search_bar_desc">トーク内検索の下に表示される「Agent iの検索キーワードアシスト」の行を消し、検索バーの中のボタンでオン/オフを切り替えられるようにします。※LINE 26.15.0以上のみ対応しています。</string>
+    <string name="opt_keyword_assist_lyp_path_label">LYPプレミアムで検索キーワードアシストを使う</string>
+    <string name="opt_keyword_assist_lyp_path_desc">LINE 26.18.2以降で検索キーワードアシストにAgent i+の加入が求められる制限を解除し、LYPプレミアム契約のまま利用できるようにします。</string>
     <string name="opt_show_seconds_in_chat_time_label">トークの時刻に秒を表示する</string>
     <string name="opt_show_seconds_in_chat_time_desc">各メッセージ横の時刻表示に秒を追加します。 (例: 12:34 → 12:34:56)</string>
     <string name="opt_select_all_in_edit_mode_label">メッセージ削除画面に全選択ボタンを追加</string>
@@ -160,6 +162,13 @@
     <string name="edit_history_original">元のメッセージ</string>
     <string name="edit_history_edited">編集</string>
     <string name="edit_history_delete_confirm_msg">このメッセージの編集履歴を削除しますか？</string>
+    <string name="opt_show_scheduled_message_label">予約メッセージにアイコンを表示</string>
+    <string name="opt_show_scheduled_message_desc">予約送信されたメッセージの時刻横に青い時計アイコンを表示します。タップすると予約作成日時を確認できます。</string>
+    <string name="scheduled_message_toast">予約作成日時: %s</string>
+    <string name="scheduled_message_toast_unknown">予約メッセージ</string>
+    <string name="opt_show_mute_message_label">ミュートメッセージにアイコンを表示</string>
+    <string name="opt_show_mute_message_desc">ミュート送信されたメッセージの時刻横に通知オフアイコンを表示します。</string>
+    <string name="mute_message_toast">ミュートメッセージ</string>
     <string name="opt_hide_ai_icon_permanently_label">トークルームのAgent iを永久に非表示</string>
     <string name="opt_hide_ai_icon_permanently_desc">トークルームのメッセージ入力欄に表示されるAgent iを常に非表示にします。通常は30日間のみ非表示にできますが、このオプションを有効にすると設定に関わらず永続的に非表示になります。</string>
     <string name="opt_open_url_in_default_browser_label">URLをデフォルトブラウザで開く</string>
@@ -179,7 +188,7 @@
     <string name="tab_wallet">ウォレット</string>
     <string name="tab_open_chat">オープンチャット</string>
     <string name="opt_remove_open_chat_recommendations_label">オープンチャットタブのおすすめ等を非表示</string>
-    <string name="opt_remove_open_chat_recommendations_desc">オープンチャットタブ内のバナー・トレンド・カテゴリー・ライブトークなどチャット以外のコンテンツを非表示にし、参加中のオープンチャットのみを表示します。</string>
+    <string name="opt_remove_open_chat_recommendations_desc">オープンチャットタブ内のバナー・トレンド・カテゴリー・ライブトークなどチャット以外のコンテンツを非表示にし、参加中のオープンチャットのみを表示します。※下部タブにオープンチャットがある地域のみ対象です。</string>
     <string name="opt_extend_tab_click_area_label">タブのタップ範囲を拡張</string>
     <string name="opt_extend_tab_click_area_desc">下部タブの反応範囲を広げ、押しやすくします。</string>
     <string name="opt_hide_tab_text_label">タブラベルを非表示</string>
@@ -231,8 +240,10 @@
     <string name="opt_fcm_force_registration_desc">通知されない場合に、LINEのFCMトークンを再取得します。</string>
     <string name="fcm_force_registration_started">FCMトークンの再登録を開始しました</string>
     <string name="fcm_force_registration_failed">FCMトークンの再登録を開始できませんでした</string>
+    <string name="fcm_force_registration_confirm">FCMトークンを再取得して再登録します。通知が正常に届いている場合は実行する必要はありません。</string>
+    <string name="fcm_force_registration_ok">再登録</string>
     <string name="opt_line_foreground_keep_alive_label">LINEを常にフォアグラウンドサービス化する</string>
-    <string name="opt_line_foreground_keep_alive_desc">バッテリー使用量が増加する可能性がありますが、FCM Fixがタスクキル後も動作します。非root環境で通知されない問題の回避に有効です。Knotアップデート時は強制停止か一時停止が必要になる場合があります。</string>
+    <string name="opt_line_foreground_keep_alive_desc">LINEをバックグラウンドで常駐させます。バッテリー使用量が増加する可能性があります。</string>
     <string name="opt_disable_custom_ringback_label">相手の呼出音を無効化</string>
     <string name="opt_disable_custom_ringback_desc">発信時に、相手が設定した曲ではなくデフォルトの呼出音を流します。</string>
     <string name="opt_use_custom_ringtone_label">着信音を差し替える</string>

@@ -4,6 +4,7 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.List;
 import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
@@ -95,6 +96,12 @@ final class ChatRules {
         c.chat.searchFtsStepMethod = call.getName();
       }
     }
+
+    c.chat.ftsWorkerSchedulerClass =
+        f.classUsing(
+            ClassMatcher.create().addMethod(sig("void", "boolean")),
+            "UpdateChatHistoryTextSearcherWorkerName");
+    c.chat.methodScheduleFtsWorker = f.methodOf(c.chat.ftsWorkerSchedulerClass, "void", "boolean");
   }
 
   private static void searchResults(Finder f, LineVersion.Config c) {
@@ -280,5 +287,51 @@ final class ChatRules {
             ClassMatcher.create()
                 .superClass("android.widget.FrameLayout")
                 .addMethod(MethodMatcher.create().name("setOnPopupAction")));
+
+    c.keywordAssist.aiConfigClass =
+        f.classUsing("AiConfiguration(mid=", ", isAgentiSubscriptionEnabled=");
+    c.keywordAssist.methodIsAgentiSubscriptionEnabled =
+        f.getter(
+            c.keywordAssist.aiConfigClass,
+            f.propertyField(c.keywordAssist.aiConfigClass, "isAgentiSubscriptionEnabled"));
+
+    MethodMatcher eligibility =
+        MethodMatcher.create()
+            .returnType("java.lang.Enum")
+            .addUsingField(FieldMatcher.create().name("ALLOWED"))
+            .addUsingField(FieldMatcher.create().name("NOT_ALLOWED"))
+            .addUsingField(FieldMatcher.create().name("CHECK_FAILED"));
+    MethodData inChat = f.methodData(c.chat.searchPresenterClass, eligibility);
+    c.keywordAssist.inChatEligibilityMethod = Finder.name(inChat);
+    // From 26.19.0, both toggle and execution checks delegate to a shared checker class.
+    for (MethodData callee : Finder.invokes(inChat)) {
+      if (callee.getClassName().equals(c.chat.searchPresenterClass)) continue;
+      if (!"java.lang.Object".equals(callee.getReturnTypeName())) continue;
+      if (!callee
+          .getParamTypeNames()
+          .equals(Collections.singletonList("kotlin.coroutines.Continuation"))) {
+        continue;
+      }
+      if (!f.declaredMethods(
+              callee.getClassName(),
+              MethodMatcher.create()
+                  .name(callee.getName())
+                  .addUsingField(FieldMatcher.create().name("AGENT_I_BASIC")))
+          .isEmpty()) {
+        c.keywordAssist.subscriptionCheckClass = callee.getClassName();
+        c.keywordAssist.subscriptionCheckMethod = callee.getName();
+        break;
+      }
+    }
+    c.keywordAssist.globalSearchViewModelClass =
+        f.returnTypeWhere(
+            "com.linecorp.line.search.impl.view.fragment.SearchResultPageFragment",
+            ClassMatcher.create()
+                .addField(
+                    FieldMatcher.create()
+                        .type(
+                            "com.linecorp.line.search.impl.model.result.collapse.SearchResultCollapseState")));
+    c.keywordAssist.globalSearchEligibilityMethod =
+        f.method(c.keywordAssist.globalSearchViewModelClass, eligibility);
   }
 }

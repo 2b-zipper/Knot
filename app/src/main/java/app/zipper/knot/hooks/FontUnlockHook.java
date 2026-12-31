@@ -2,6 +2,7 @@ package app.zipper.knot.hooks;
 
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.widget.EditText;
 import android.widget.TextView;
 import app.zipper.knot.Knot;
@@ -35,10 +36,7 @@ public class FontUnlockHook implements BaseHook {
     }
 
     XposedInterface.Hooker globalHook =
-        chain -> {
-          chain.proceed();
-          return customTypeface;
-        };
+        chain -> overrideActive && customTypeface != null ? customTypeface : chain.proceed();
     Knot.module
         .hook(Reflect.findMethodExact(Typeface.class, "create", String.class, int.class))
         .intercept(globalHook);
@@ -52,20 +50,16 @@ public class FontUnlockHook implements BaseHook {
     XposedInterface.Hooker textViewHook =
         chain -> {
           if (!overrideActive || customTypeface == null) return chain.proceed();
-          Object[] args = chain.getArgs().toArray();
-          boolean changed = false;
-          if (args.length > 0 && args[0] instanceof Typeface) {
-            args[0] = customTypeface;
-            changed = true;
-          }
+          List<Object> argList = chain.getArgs();
+          Object first = argList.isEmpty() ? null : argList.get(0);
+          boolean changed = first instanceof Typeface && first != customTypeface;
           if (chain.getThisObject() instanceof TextView) {
-            TextView tv = (TextView) chain.getThisObject();
-            tv.setIncludeFontPadding(false);
-            if (tv instanceof EditText) {
-              tv.setPadding(tv.getPaddingLeft(), 0, tv.getPaddingRight(), 0);
-            }
+            normalizeTextView((TextView) chain.getThisObject());
           }
-          return changed ? chain.proceed(args) : chain.proceed();
+          if (!changed) return chain.proceed();
+          Object[] args = argList.toArray();
+          args[0] = customTypeface;
+          return chain.proceed(args);
         };
 
     try {
@@ -128,10 +122,15 @@ public class FontUnlockHook implements BaseHook {
             fm.top = fm.ascent;
             fm.bottom = fm.descent;
             fm.leading = 0;
-          } else if ("getFontSpacing".equals(chain.getExecutable().getName())) {
-            return textSize * 1.15f;
           }
           return result;
+        };
+
+    XposedInterface.Hooker fontSpacingHook =
+        chain -> {
+          if (!overrideActive || customTypeface == null) return chain.proceed();
+          float textSize = ((Paint) chain.getThisObject()).getTextSize();
+          return textSize > 0 ? textSize * 1.15f : chain.proceed();
         };
 
     try {
@@ -150,7 +149,7 @@ public class FontUnlockHook implements BaseHook {
           .intercept(metricsHook);
       Knot.module
           .hook(Reflect.findMethodExact(Paint.class, "getFontSpacing"))
-          .intercept(metricsHook);
+          .intercept(fontSpacingHook);
       try {
         Knot.module
             .hook(
@@ -177,12 +176,10 @@ public class FontUnlockHook implements BaseHook {
               chain -> {
                 if (overrideActive && customTypeface != null) {
                   TextView tv = (TextView) chain.getThisObject();
-                  tv.setIncludeFontPadding(false);
-                  if (tv instanceof EditText)
-                    tv.setPadding(tv.getPaddingLeft(), 0, tv.getPaddingRight(), 0);
-                  try {
-                    Reflect.callMethod(tv, "setFallbackLineSpacing", false);
-                  } catch (Throwable ignored) {
+                  normalizeTextView(tv);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                      && tv.isFallbackLineSpacing()) {
+                    tv.setFallbackLineSpacing(false);
                   }
                 }
                 return chain.proceed();
@@ -251,6 +248,13 @@ public class FontUnlockHook implements BaseHook {
                 cfg.font.fontRequestExecutorClass,
                 cfg.font.fontCallbackWithHandlerClass))
         .intercept(chain -> customTypeface);
+  }
+
+  private static void normalizeTextView(TextView tv) {
+    if (tv.getIncludeFontPadding()) tv.setIncludeFontPadding(false);
+    if (tv instanceof EditText && (tv.getPaddingTop() != 0 || tv.getPaddingBottom() != 0)) {
+      tv.setPadding(tv.getPaddingLeft(), 0, tv.getPaddingRight(), 0);
+    }
   }
 
   private void initTypeface(KnotConfig config) {

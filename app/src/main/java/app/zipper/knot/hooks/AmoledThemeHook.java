@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
@@ -20,7 +21,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -43,6 +47,18 @@ public class AmoledThemeHook implements BaseHook {
     "passcode_bg", "passcode_top", "passcode_fake_status_bar"
   };
   private static final String NAVIGATION_BAR_BACKGROUND = "main_navigation_bar_background";
+
+  private static final Set<String> SCHEDULED_MESSAGE_BLACK_COLORS =
+      Collections.unmodifiableSet(
+          new HashSet<>(
+              Arrays.asList(
+                  "chat_ui_scheduled_message_activity_card_view_background",
+                  "chat_ui_scheduled_message_activity_navigation_background")));
+  private static final String SCHEDULED_MESSAGE_INPUT_VIEW = "message_input_view";
+  private static final String SCHEDULED_MESSAGE_BOTTOM_CONTAINER =
+      "bottom_control_container_layout";
+  private static final String SCHEDULED_MESSAGE_EDIT_BAR =
+      "chat_ui_edit_mode_bottom_button_container";
 
   private static final Set<String> VALIDATION_METHODS =
       Collections.unmodifiableSet(
@@ -72,6 +88,7 @@ public class AmoledThemeHook implements BaseHook {
     installPasscodeBackgroundOverride(lpparam);
     installNightModePin(lpparam);
     installDefaultThemeOverride(lpparam);
+    installScheduledMessageThemeOverride(lpparam);
     installThriftValidationHijack(lpparam);
   }
 
@@ -83,10 +100,11 @@ public class AmoledThemeHook implements BaseHook {
     Hooker openHook =
         chain -> {
           if (!enabled()) return chain.proceed();
-          Object[] args = chain.getArgs().toArray();
-          File mapped = mapToBundle(toFile(args[0]));
+          Object first = chain.getArg(0);
+          File mapped = mapToBundle(first);
           if (mapped != null) {
-            args[0] = (args[0] instanceof File) ? mapped : mapped.getAbsolutePath();
+            Object[] args = chain.getArgs().toArray();
+            args[0] = (first instanceof File) ? mapped : mapped.getAbsolutePath();
             return chain.proceed(args);
           }
           return chain.proceed();
@@ -145,15 +163,17 @@ public class AmoledThemeHook implements BaseHook {
             BitmapFactory.class, "decodeFile", String.class, BitmapFactory.Options.class));
   }
 
-  private static File toFile(Object arg) {
-    if (arg instanceof File) return (File) arg;
-    if (arg instanceof String) return new File((String) arg);
-    return null;
-  }
-
-  private static File mapToBundle(File requested) {
-    if (requested == null) return null;
-    String name = requested.getName();
+  private static File mapToBundle(Object target) {
+    String name;
+    if (target instanceof File) {
+      name = ((File) target).getName();
+    } else if (target instanceof String) {
+      String raw = (String) target;
+      int slash = raw.lastIndexOf('/');
+      name = slash >= 0 ? raw.substring(slash + 1) : raw;
+    } else {
+      return null;
+    }
     if (name == null || name.isEmpty()) return null;
 
     boolean isThemeJson = AmoledThemeBundle.THEME_JSON.equals(name);
@@ -162,7 +182,7 @@ public class AmoledThemeHook implements BaseHook {
     boolean isImage = AmoledThemeBundle.hasImage(name);
     if (!isThemeJson && !isThemeFile && !isImage) return null;
 
-    String path = requested.getAbsolutePath();
+    String path = (target instanceof File) ? ((File) target).getAbsolutePath() : (String) target;
     if (path == null || !looksLikeThemePath(path)) return null;
 
     if (isThemeJson) return AmoledThemeBundle.themeJson();
@@ -228,16 +248,20 @@ public class AmoledThemeHook implements BaseHook {
   }
 
   private static Integer resolve(Resources res, int id) {
+    if ((id >>> 24) != 0x7f) return null;
     int[] cached = resIdCache.get(id);
     if (cached != null) return cached.length == 0 ? null : cached[0];
 
     Integer color = null;
-    Map<String, Integer> colors = AmoledThemeBundle.semanticColors();
-    if (colors != null) {
-      try {
-        color = colors.get(res.getResourceEntryName(id));
-      } catch (Throwable ignored) {
+    try {
+      String entryName = res.getResourceEntryName(id);
+      if (SCHEDULED_MESSAGE_BLACK_COLORS.contains(entryName)) {
+        color = BLACK;
+      } else {
+        Map<String, Integer> colors = AmoledThemeBundle.semanticColors();
+        if (colors != null) color = colors.get(entryName);
       }
+    } catch (Throwable ignored) {
     }
     resIdCache.put(id, color == null ? NO_COLOR : new int[] {color});
     return color;
@@ -254,7 +278,9 @@ public class AmoledThemeHook implements BaseHook {
                 try {
                   Activity activity = (Activity) chain.getThisObject();
                   Window window = activity.getWindow();
-                  if (window != null && !window.isFloating() && !isTranslucent(activity)) {
+                  if (isScheduledMessageActivity(activity)) {
+                    applyScheduledMessageBackground(activity, window);
+                  } else if (window != null && !window.isFloating() && !isTranslucent(activity)) {
                     window.getDecorView().setBackgroundColor(BLACK);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                       window.setNavigationBarContrastEnforced(false);
@@ -267,6 +293,78 @@ public class AmoledThemeHook implements BaseHook {
     } catch (Throwable t) {
       log("window blackening failed: " + t);
     }
+  }
+
+  private static boolean isScheduledMessageActivity(Activity activity) {
+    LineVersion.Config cfg = LineVersion.get();
+    if (cfg == null || cfg.nightMode.scheduledMessageActivityClass.isEmpty()) return false;
+    return cfg.nightMode.scheduledMessageActivityClass.equals(activity.getClass().getName());
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void applyScheduledMessageBackground(Activity activity, Window window) {
+    if (window != null) {
+      window.setNavigationBarColor(BLACK);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.setNavigationBarContrastEnforced(false);
+      }
+    }
+    applyScheduledMessageCardBackground(activity);
+    applyScheduledMessageBars(activity);
+  }
+
+  private static void applyScheduledMessageCardBackground(Activity activity) {
+    try {
+      ViewGroup content = activity.findViewById(android.R.id.content);
+      if (content != null && content.getChildCount() > 0) {
+        Reflect.callMethod(content.getChildAt(0), "setCardBackgroundColor", BLACK);
+      }
+    } catch (Throwable t) {
+      log("scheduled message card background failed: " + t);
+    }
+  }
+
+  private static void applyScheduledMessageBars(Activity activity) {
+    try {
+      Resources res = activity.getResources();
+      String pkg = activity.getPackageName();
+      int inputId = res.getIdentifier(SCHEDULED_MESSAGE_INPUT_VIEW, "id", pkg);
+      if (inputId != 0) {
+        View inputView = activity.findViewById(inputId);
+        if (inputView != null) inputView.setBackgroundColor(BLACK);
+      }
+      int editBarId = res.getIdentifier(SCHEDULED_MESSAGE_EDIT_BAR, "id", pkg);
+      if (editBarId == 0) return;
+      View editBar = activity.findViewById(editBarId);
+      if (editBar != null) {
+        editBar.setBackgroundColor(BLACK);
+      } else {
+        watchEditBarInflation(activity, res, pkg, editBarId);
+      }
+    } catch (Throwable t) {
+      log("scheduled message bar background failed: " + t);
+    }
+  }
+
+  private static void watchEditBarInflation(
+      Activity activity, Resources res, String pkg, int editBarId) {
+    int bottomId = res.getIdentifier(SCHEDULED_MESSAGE_BOTTOM_CONTAINER, "id", pkg);
+    View bottom = bottomId != 0 ? activity.findViewById(bottomId) : null;
+    if (!(bottom instanceof ViewGroup) || bottom.getTag(editBarId) != null) return;
+    bottom.setTag(editBarId, Boolean.TRUE);
+    ((ViewGroup) bottom)
+        .setOnHierarchyChangeListener(
+            new ViewGroup.OnHierarchyChangeListener() {
+              @Override
+              public void onChildViewAdded(View parent, View child) {
+                if (enabled() && child.getId() == editBarId) {
+                  child.setBackgroundColor(BLACK);
+                }
+              }
+
+              @Override
+              public void onChildViewRemoved(View parent, View child) {}
+            });
   }
 
   private static boolean isTranslucent(Activity activity) {
@@ -399,6 +497,65 @@ public class AmoledThemeHook implements BaseHook {
     } catch (Throwable t) {
       log("default theme predicate unavailable: " + t);
     }
+  }
+
+  // ScheduledMessageActivity wraps ThemeManager to suppress custom themes; forward calls to its
+  // delegate so the input bar and rows follow the AMOLED theme.
+  private void installScheduledMessageThemeOverride(LoadParam lpparam) {
+    LineVersion.Config cfg = LineVersion.get();
+    if (cfg == null
+        || cfg.nightMode.scheduledMessageThemeManagerClass.isEmpty()
+        || cfg.nightMode.scheduledMessageThemeDelegateField.isEmpty()) {
+      log("scheduled message theme wrapper not mapped for current LINE version");
+      return;
+    }
+
+    try {
+      Class<?> wrapperClass =
+          Reflect.findClass(cfg.nightMode.scheduledMessageThemeManagerClass, lpparam.classLoader);
+      Field delegateField =
+          wrapperClass.getDeclaredField(cfg.nightMode.scheduledMessageThemeDelegateField);
+      delegateField.setAccessible(true);
+      Class<?> themeInterface = delegateField.getType();
+
+      int hooked = 0;
+      for (Method ifaceMethod : themeInterface.getDeclaredMethods()) {
+        if (!Modifier.isAbstract(ifaceMethod.getModifiers())) continue;
+        Method impl;
+        try {
+          impl =
+              wrapperClass.getDeclaredMethod(
+                  ifaceMethod.getName(), ifaceMethod.getParameterTypes());
+        } catch (NoSuchMethodException ignored) {
+          continue;
+        }
+        ifaceMethod.setAccessible(true);
+        Knot.module.hook(impl).intercept(forwardToDelegate(delegateField, ifaceMethod));
+        hooked++;
+      }
+      log(
+          "scheduled message theme wrapper delegated ("
+              + hooked
+              + " methods) on "
+              + cfg.nightMode.scheduledMessageThemeManagerClass);
+    } catch (Throwable t) {
+      log("scheduled message theme wrapper unavailable: " + t);
+    }
+  }
+
+  private static Hooker forwardToDelegate(Field delegateField, Method target) {
+    return chain -> {
+      if (!enabled()) return chain.proceed();
+      Object self = chain.getThisObject();
+      Object delegate = delegateField.get(self);
+      if (delegate == null || delegate == self) return chain.proceed();
+      try {
+        return target.invoke(delegate, chain.getArgs().toArray());
+      } catch (InvocationTargetException e) {
+        Throwable cause = e.getCause();
+        throw cause != null ? cause : e;
+      }
+    };
   }
 
   private void installThriftValidationHijack(LoadParam lpparam) {

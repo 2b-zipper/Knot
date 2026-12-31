@@ -25,12 +25,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BrokenFeatureWarning implements BaseHook {
 
   private static final String WARNED_VERSION_KEY = "broken_feature_warned";
 
   private static volatile boolean handled;
+  private static final AtomicBoolean checking = new AtomicBoolean(false);
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -49,23 +51,35 @@ public class BrokenFeatureWarning implements BaseHook {
   }
 
   private static void maybeShow(Activity host) {
-    if (handled || !SettingsStore.isConfigured()) return;
-    handled = true;
+    if (handled || SettingsStore.currentTreeUri() == null) return;
+    if (!checking.compareAndSet(false, true)) return;
     String version = LineVersion.getVersionName(host);
-    if (version == null || version.equals(SettingsStore.getString(WARNED_VERSION_KEY, ""))) return;
+    if (version == null) {
+      checking.set(false);
+      return;
+    }
 
     Context context = host.getApplicationContext();
     WeakReference<Activity> hostRef = new WeakReference<>(host);
-    new Thread(
+    Thread checker =
+        new Thread(
             () -> {
-              List<String> broken = brokenFeatures(context, version);
-              Activity activity = hostRef.get();
-              if (!broken.isEmpty() && activity != null) {
-                activity.runOnUiThread(() -> show(activity, version, broken));
+              try {
+                if (!SettingsStore.isConfigured()) return;
+                handled = true;
+                if (version.equals(SettingsStore.getString(WARNED_VERSION_KEY, ""))) return;
+                List<String> broken = brokenFeatures(context, version);
+                Activity activity = hostRef.get();
+                if (!broken.isEmpty() && activity != null) {
+                  activity.runOnUiThread(() -> show(activity, version, broken));
+                }
+              } finally {
+                checking.set(false);
               }
             },
-            "knot-broken-features")
-        .start();
+            "knot-broken-features");
+    checker.setDaemon(true);
+    checker.start();
   }
 
   private static void show(Activity host, String version, List<String> broken) {
@@ -131,6 +145,8 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.enableScrollPreview, ScrollPreviewHook.class);
     add(f, o.classicChatListMenu, ScrollPreviewHook.class);
     add(f, o.showEditHistory, EditHistoryHook.class);
+    add(f, o.showScheduledMessage, ScheduledMessageIndicatorHook.class, MessageIndicatorHook.class);
+    add(f, o.showMuteMessage, MuteMessageIndicatorHook.class, MessageIndicatorHook.class);
     add(
         f,
         o.permanentHideChat,
@@ -151,6 +167,7 @@ public class BrokenFeatureWarning implements BaseHook {
     add(f, o.searchByMember, SearchByMemberHook.class);
     add(f, o.searchMin1Char, SearchMin1CharHook.class, SearchResultCountHook.class);
     add(f, o.keywordAssistInSearchBar, KeywordAssistInSearchBarHook.class);
+    add(f, o.keywordAssistLypPath, KeywordAssistLypPathHook.class);
     add(f, o.showSecondsInChatTime, ChatTimestampSeconds.class);
     add(f, o.selectAllInEditMode, ChatEditSelectAllHook.class);
     add(f, o.hideAiIconPermanently, HideAiIconPermanently.class);

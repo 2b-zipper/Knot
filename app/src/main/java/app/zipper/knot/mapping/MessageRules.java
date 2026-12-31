@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
@@ -27,6 +28,7 @@ final class MessageRules {
     MessageRules::messageRow,
     MessageRules::incomingMessage,
     MessageRules::operations,
+    MessageRules::squareUnsend,
     MessageRules::premiumBlock
   };
 
@@ -168,6 +170,33 @@ final class MessageRules {
     c.readReceipt.profileAvatarLoaderClass =
         f.clsIn(
             Finder.packageOf(loaderInterface), ClassMatcher.create().addInterface(loaderInterface));
+
+    c.readReceipt.talkServiceFactoryClass =
+        f.classUsing("Use context.getContext(SecondaryQrCodeLoginPermitServiceClient) instead.");
+    c.readReceipt.methodGetTalkServiceClient =
+        f.staticMethodOf(
+            c.readReceipt.talkServiceFactoryClass,
+            "jp.naver.line.android.thrift.client.TalkServiceClient");
+    String readRangeClass = f.classUsing("Required field 'ranges' was not present! Struct: ");
+    c.readReceipt.readRangeChatIdField = f.thriftField(readRangeClass, "chatId");
+    c.readReceipt.readRangeMapField = f.thriftField(readRangeClass, "ranges");
+    String readRangeEntryClass = f.classUsing("TMessageReadRangeEntry(startMessageId:");
+    c.readReceipt.readRangeEntryStartField = f.thriftField(readRangeEntryClass, "startMessageId");
+    c.readReceipt.readRangeEntryEndField = f.thriftField(readRangeEntryClass, "endMessageId");
+    c.readReceipt.syncReasonEnumClass =
+        f.classUsing(
+            ClassMatcher.create()
+                .superClass("java.lang.Enum")
+                .className(Finder.packageOf(readRangeClass) + ".", StringMatchType.StartsWith),
+            "AUTO_REPAIR",
+            "MANUAL_REPAIR",
+            "FULL_SYNC");
+    c.readReceipt.methodGetMessageReadRange =
+        f.methodOf(
+            "jp.naver.line.android.thrift.client.TalkServiceClient",
+            "java.util.List",
+            "java.util.List",
+            c.readReceipt.syncReasonEnumClass);
   }
 
   private static void userAgent(Finder f, LineVersion.Config c) {
@@ -325,6 +354,44 @@ final class MessageRules {
     c.unsend.operationParam3Field = f.thriftField(operation, "param3");
     String operationType = f.fieldType(operation, c.unsend.operationTypeField);
     c.unsend.methodOperationTypeValueOf = f.staticMethodOf(operationType, operationType, "int");
+  }
+
+  private static void squareUnsend(Finder f, LineVersion.Config c) {
+    LineVersion.Config.Unsend u = c.unsend;
+    u.squareUnsendTaskClass =
+        f.classUsing(
+            ClassMatcher.create().addMethod(MethodMatcher.create().name("invokeSuspend")),
+            "createdTimeMillis should be greater than 0. But it's ");
+    // The coroutine reads serverMessageId before senderDisplayName
+    MethodData invoke =
+        f.methodData(u.squareUnsendTaskClass, MethodMatcher.create().name("invokeSuspend"));
+    for (String field : Finder.reads(invoke, u.squareUnsendTaskClass)) {
+      if ("java.lang.String".equals(f.fieldType(u.squareUnsendTaskClass, field))) {
+        u.squareUnsendMessageIdField = field;
+        break;
+      }
+    }
+
+    String squareEvent = f.classUsing("SquareEvent(createdTime=", ", payload=");
+    u.squareEventPayloadField = f.propertyField(squareEvent, "payload");
+    String squareNotifiedDestroy = f.classUsing("NotifiedDestroyMessage(chatId=");
+    u.squareDestroyMessageIdField = f.propertyField(squareNotifiedDestroy, "messageId");
+    // NotifiedDestroyMessage.messageId is read by its event processor
+    String squareHandlers = Finder.packageOf(f.classUsing("SQ.MOD.RECEIVE_MESSAGE"));
+    MethodData handler =
+        f.methodDataIn(
+            squareHandlers,
+            MethodMatcher.create()
+                .addNoneOf(MethodMatcher.create().declaredClass(squareNotifiedDestroy))
+                .addUsingField(
+                    FieldMatcher.create()
+                        .declaredClass(squareNotifiedDestroy)
+                        .name(u.squareDestroyMessageIdField)));
+    if (handler != null) {
+      u.squareDestroyHandlerClass = handler.getClassName();
+      u.methodSquareDestroyHandler = handler.getName();
+      u.squareDestroyEventField = f.fieldOf(handler.getClassName(), squareEvent);
+    }
   }
 
   private static void premiumBlock(Finder f, LineVersion.Config c) {

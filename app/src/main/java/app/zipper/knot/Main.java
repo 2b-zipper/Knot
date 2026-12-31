@@ -57,8 +57,17 @@ public class Main extends XposedModule {
   @Override
   public void onPackageReady(@NonNull PackageReadyParam param) {
     if (!LINE_PKG.equals(param.getPackageName())) return;
+    String proc = Knot.processName;
+    if (proc != null
+        && (proc.contains(":sandboxed_process") || proc.contains(":privileged_process"))) {
+      return;
+    }
     Knot.module = this;
     bootstrap(param);
+  }
+
+  private static boolean isMainProcess(LoadParam lpparam) {
+    return lpparam.processName == null || LINE_PKG.equals(lpparam.processName);
   }
 
   private void bootstrap(PackageReadyParam param) {
@@ -88,6 +97,7 @@ public class Main extends XposedModule {
           .intercept(
               chain -> {
                 Object result = chain.proceed();
+                if (initialized) return result;
                 Context context = (Context) chain.getArg(0);
                 if (context != null) initialize(context, lpparam, owner.getSimpleName());
                 return result;
@@ -118,7 +128,7 @@ public class Main extends XposedModule {
     Knot.log("Knot: bootstrap via " + via);
 
     ModuleResources.attach(context);
-    DebugMenu.install();
+    if (isMainProcess(lpparam)) DebugMenu.install();
 
     if (LineVersion.load(context, lpparam.classLoader) == null) {
       handleUnsupportedVersion(lpparam);
@@ -140,6 +150,34 @@ public class Main extends XposedModule {
     ModuleResources.invalidate();
 
     Knot.log("Knot: Initializing Knot hooks...");
+
+    if (!isMainProcess(lpparam)) {
+      if (options.reactionNotification.enabled) applyHook(new ReactionNotification(), lpparam);
+      if (options.removeNotificationMuteButton.enabled) applyHook(new NotificationHook(), lpparam);
+      if (options.stackMessageNotifications.enabled) {
+        applyHook(new StackMessageNotificationsHook(), lpparam);
+      }
+      if (options.notificationMediaPreview.enabled) {
+        applyHook(new NotificationMediaSourceHook(), lpparam);
+        applyHook(new NotificationMediaPreviewHook(), lpparam);
+      }
+      if (options.notificationMarkAsRead.enabled) {
+        applyHook(new NotificationMarkReadHook(), lpparam);
+      }
+      applyHook(new LineForegroundKeepAliveHook(), lpparam);
+      applyHook(new GmsAvailabilityHook(), lpparam);
+      applyHook(new GoogleSignInRedirectHook(), lpparam);
+      if (options.experimentalFcmFix.enabled) applyHook(new FcmFixHook(), lpparam);
+      if (options.disableCustomRingback.enabled) {
+        applyHook(new DisableCustomRingbackHook(), lpparam);
+      }
+      if (options.useCustomRingtone.enabled) applyHook(new CustomRingtoneHook(), lpparam);
+      if (options.silentCallRecording.enabled) applyHook(new SilentCallRecordingHook(), lpparam);
+      applyHook(new DisableIncomingCallInCallHook(), lpparam);
+      if (options.fixSignatureMismatch.enabled) applyHook(new SignatureSpoofHook(), lpparam);
+      if (options.fixDowngradeCrash.enabled) applyHook(new RoomDowngradeHook(), lpparam);
+      return;
+    }
 
     // Reached only by user action, so installed after the first frame
     List<Supplier<BaseHook>> later = new ArrayList<>();
@@ -173,13 +211,23 @@ public class Main extends XposedModule {
     if (options.longVideo.enabled) later.add(LongVideoHook::new);
     if (options.searchByMember.enabled) later.add(SearchByMemberHook::new);
     if (options.keywordAssistInSearchBar.enabled) later.add(KeywordAssistInSearchBarHook::new);
+    if (options.keywordAssistLypPath.enabled) {
+      applyHook(new KeywordAssistLypPathHook(), lpparam);
+    }
     if (options.searchMin1Char.enabled) {
       later.add(SearchMin1CharHook::new);
       later.add(SearchResultCountHook::new);
     }
+    later.add(SearchChatScopeHook::new);
     if (options.showSecondsInChatTime.enabled) applyHook(new ChatTimestampSeconds(), lpparam);
     if (options.selectAllInEditMode.enabled) applyHook(new ChatEditSelectAllHook(), lpparam);
     if (options.showEditHistory.enabled) applyHook(new EditHistoryHook(), lpparam);
+    if (options.showScheduledMessage.enabled) {
+      applyHook(new ScheduledMessageIndicatorHook(), lpparam);
+    }
+    if (options.showMuteMessage.enabled) {
+      applyHook(new MuteMessageIndicatorHook(), lpparam);
+    }
     if (options.permanentHideChat.enabled) {
       applyHook(new PermanentHideChatHook(), lpparam);
       applyHook(new UnhideChatHook(), lpparam);
@@ -244,9 +292,7 @@ public class Main extends XposedModule {
     if (options.notificationMarkAsRead.enabled) {
       applyHook(new NotificationMarkReadHook(), lpparam);
     }
-    if (options.lineForegroundKeepAlive.enabled) {
-      applyHook(new LineForegroundKeepAliveHook(), lpparam);
-    }
+    applyHook(new LineForegroundKeepAliveHook(), lpparam);
     applyHook(new GmsAvailabilityHook(), lpparam);
     applyHook(new GoogleSignInRedirectHook(), lpparam);
     if (options.experimentalFcmFix.enabled) applyHook(new FcmFixHook(), lpparam);

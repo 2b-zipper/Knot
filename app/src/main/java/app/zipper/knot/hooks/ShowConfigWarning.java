@@ -19,11 +19,24 @@ import app.zipper.knot.Reflect;
 import app.zipper.knot.SettingsStore;
 import app.zipper.knot.ui.settings.SettingsFilePickers;
 import app.zipper.knot.utils.ModuleResources;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ShowConfigWarning implements BaseHook {
 
   private static final int WARNING_BANNER_TAG = 0x4C585F57;
   private static final int BROWSE_DIR_REQUEST = 0x4C5859;
+  private static final ExecutorService resumeExecutor =
+      Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-ResumeCheck");
+            t.setDaemon(true);
+            return t;
+          });
+  private static final AtomicBoolean checkPending = new AtomicBoolean(false);
+  private static volatile WeakReference<Activity> latestHostRef = null;
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -37,8 +50,7 @@ public class ShowConfigWarning implements BaseHook {
             chain -> {
               Object result = chain.proceed();
               Activity host = (Activity) chain.getThisObject();
-              loadSettings(config, host);
-              updateBanner(host);
+              scheduleResumeCheck(config, host);
               return result;
             });
 
@@ -59,22 +71,49 @@ public class ShowConfigWarning implements BaseHook {
               if (treeUri == null) return null;
 
               Activity host = (Activity) chain.getThisObject();
-              SettingsFilePickers.applyPickedDirectory(host, treeUri, config);
-              host.runOnUiThread(() -> updateBanner(host));
+              WeakReference<Activity> hostRef = new WeakReference<>(host);
+              resumeExecutor.execute(
+                  () -> {
+                    Activity act = hostRef.get();
+                    if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                    SettingsFilePickers.applyPickedDirectory(act, treeUri, config);
+                    postBannerUpdate(hostRef, SettingsStore.storageState());
+                  });
               return null;
             });
   }
 
-  private static void loadSettings(KnotConfig config, Activity host) {
-    SettingsStore.init(host);
-    SettingsStore.load(config);
+  private void scheduleResumeCheck(KnotConfig config, Activity host) {
+    if (host == null || host.isFinishing() || host.isDestroyed()) return;
+    latestHostRef = new WeakReference<>(host);
+    if (!checkPending.compareAndSet(false, true)) return;
+    resumeExecutor.execute(
+        () -> {
+          checkPending.set(false);
+          WeakReference<Activity> hostRef = latestHostRef;
+          Activity act = hostRef != null ? hostRef.get() : null;
+          if (act == null || act.isFinishing() || act.isDestroyed()) return;
+          SettingsStore.init(act);
+          SettingsStore.load(config);
+          postBannerUpdate(latestHostRef, SettingsStore.storageState());
+        });
   }
 
-  private void updateBanner(Activity host) {
+  private void postBannerUpdate(WeakReference<Activity> hostRef, SettingsStore.StorageState state) {
+    Activity target = hostRef != null ? hostRef.get() : null;
+    if (target == null || target.isFinishing() || target.isDestroyed()) return;
+    target.runOnUiThread(
+        () -> {
+          if (!target.isFinishing() && !target.isDestroyed()) {
+            updateBanner(target, state);
+          }
+        });
+  }
+
+  private void updateBanner(Activity host, SettingsStore.StorageState state) {
     ViewGroup layoutRoot = host.findViewById(android.R.id.content);
     if (layoutRoot == null) return;
 
-    SettingsStore.StorageState state = SettingsStore.storageState();
     if (state == SettingsStore.StorageState.READY) {
       dismissBanner(layoutRoot);
       return;

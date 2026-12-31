@@ -2,6 +2,7 @@ package app.zipper.knot.hooks;
 
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
+import android.os.Looper;
 import app.zipper.knot.Knot;
 import app.zipper.knot.KnotConfig;
 import app.zipper.knot.LineVersion;
@@ -13,6 +14,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 public class PermanentHideChatHook implements BaseHook {
@@ -24,6 +28,14 @@ public class PermanentHideChatHook implements BaseHook {
   private static LineVersion.Config config;
 
   private static final ThreadLocal<Boolean> openingChat = ThreadLocal.withInitial(() -> false);
+  private static final ExecutorService hiddenChatsExecutor =
+      Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "Knot-HiddenChats");
+            t.setDaemon(true);
+            return t;
+          });
+  private static final AtomicBoolean refreshPending = new AtomicBoolean(false);
 
   private static volatile Set<String> hiddenChats;
 
@@ -48,10 +60,28 @@ public class PermanentHideChatHook implements BaseHook {
     return ReadToggle.SHOW_HIDDEN_CHATS.isActive();
   }
 
+  private static void refreshHiddenChatsAsync() {
+    if (!refreshPending.compareAndSet(false, true)) return;
+    hiddenChatsExecutor.execute(
+        () -> {
+          refreshPending.set(false);
+          Set<String> loaded = LineDBUtils.getArchivedChatIds();
+          hiddenChats = loaded;
+          if (!loaded.isEmpty()) refreshChatList();
+        });
+  }
+
   static boolean isHidden(String chatId) {
     if (chatId == null || !showingHidden()) return false;
     Set<String> ids = hiddenChats;
-    if (ids == null) hiddenChats = ids = LineDBUtils.getArchivedChatIds();
+    if (ids == null) {
+      if (Looper.myLooper() == Looper.getMainLooper()) {
+        refreshHiddenChatsAsync();
+        return false;
+      }
+      ids = LineDBUtils.getArchivedChatIds();
+      hiddenChats = ids;
+    }
     return ids.contains(chatId);
   }
 
@@ -276,8 +306,9 @@ public class PermanentHideChatHook implements BaseHook {
                 }
                 String rewritten = NOT_ARCHIVED.matcher(sql).replaceAll("is_archived IN (0, 1)");
                 if (rewritten.equals(sql)) return chain.proceed();
-                // Reloaded with the list so hides and unhides are picked up
-                hiddenChats = null;
+                // Reloaded with the list query (off UI thread) so hides and unhides apply right
+                // away
+                hiddenChats = LineDBUtils.getArchivedChatIds();
                 Object[] args = chain.getArgs().toArray();
                 args[0] = rewritten;
                 return chain.proceed(args);

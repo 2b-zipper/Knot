@@ -118,7 +118,7 @@ public class SearchMin1CharHook implements BaseHook {
       Context context = Knot.currentApplication();
       if (context == null) return null;
 
-      File dbFile = context.getDatabasePath("naver_line");
+      File dbFile = context.getDatabasePath(LineDBUtils.chatHistoryDbName(chatId));
       if (!dbFile.exists()) return null;
 
       String senderMid = SearchByMemberHook.getActiveFilterMid(chatId);

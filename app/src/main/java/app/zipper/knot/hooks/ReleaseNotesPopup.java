@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
@@ -49,6 +50,7 @@ public class ReleaseNotesPopup implements BaseHook {
               + "|(https?://[\\p{Graph}&&[^<>()]]*[\\p{Graph}&&[^<>().,:;!?'\"*_~]])");
 
   private static volatile boolean handled;
+  private static final AtomicBoolean checking = new AtomicBoolean(false);
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -67,20 +69,31 @@ public class ReleaseNotesPopup implements BaseHook {
   }
 
   private static void maybeShow(Activity host) {
-    if (handled || !SettingsStore.isConfigured()) return;
-    handled = true;
-    if (BuildConfig.VERSION_NAME.equals(SettingsStore.getString(SHOWN_VERSION_KEY, ""))) return;
+    if (handled || SettingsStore.currentTreeUri() == null) return;
+    if (!checking.compareAndSet(false, true)) return;
 
     WeakReference<Activity> hostRef = new WeakReference<>(host);
-    new Thread(
+    Thread checker =
+        new Thread(
             () -> {
-              String notes = fetchNotes();
-              Activity activity = hostRef.get();
-              if (notes == null || activity == null) return;
-              activity.runOnUiThread(() -> show(activity, notes));
+              try {
+                if (!SettingsStore.isConfigured()) return;
+                handled = true;
+                if (BuildConfig.VERSION_NAME.equals(
+                    SettingsStore.getString(SHOWN_VERSION_KEY, ""))) {
+                  return;
+                }
+                String notes = fetchNotes();
+                Activity activity = hostRef.get();
+                if (notes == null || activity == null) return;
+                activity.runOnUiThread(() -> show(activity, notes));
+              } finally {
+                checking.set(false);
+              }
             },
-            "knot-release-notes")
-        .start();
+            "knot-release-notes");
+    checker.setDaemon(true);
+    checker.start();
   }
 
   private static void show(Activity host, String notes) {

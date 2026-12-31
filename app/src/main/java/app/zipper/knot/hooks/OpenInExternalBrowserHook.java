@@ -44,11 +44,14 @@ public class OpenInExternalBrowserHook implements BaseHook {
                   return result;
                 }
 
-                Intent externalIntent = new Intent(Intent.ACTION_VIEW, uri);
-                externalIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.startActivity(externalIntent);
-
-                activity.finish();
+                try {
+                  Intent externalIntent = new Intent(Intent.ACTION_VIEW, uri);
+                  externalIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  activity.startActivity(externalIntent);
+                  activity.finish();
+                } catch (Throwable t) {
+                  Knot.log("Knot: Failed to open external browser: " + t.getMessage());
+                }
                 return result;
               });
     } catch (Throwable t) {

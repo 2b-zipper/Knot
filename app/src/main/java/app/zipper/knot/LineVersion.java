@@ -84,6 +84,22 @@ public class LineVersion {
       @Since("26.15.0")
       public String toggleViewClass = "";
 
+      @Since("26.17.0")
+      public String aiConfigClass = "";
+
+      @Since("26.17.0")
+      public String methodIsAgentiSubscriptionEnabled = "";
+
+      public String inChatEligibilityMethod = "";
+      public String globalSearchViewModelClass = "";
+      public String globalSearchEligibilityMethod = "";
+
+      @Since("26.19.0")
+      public String subscriptionCheckClass = "";
+
+      @Since("26.19.0")
+      public String subscriptionCheckMethod = "";
+
       public String methodGetChecked = "getChecked";
       public String methodSetChecked = "setChecked";
       public String methodGetOnCheckedChange = "getOnCheckedChange";
@@ -173,6 +189,14 @@ public class LineVersion {
       public String methodIsDarkTheme = "";
       public String methodThemeMode = "";
       public String methodIsDefaultTheme = "";
+      public String scheduledMessageActivityClass =
+          "com.linecorp.line.chat.ui.impl.message.schedule.activity.ScheduledMessageActivity";
+
+      @Since("26.15.0")
+      public String scheduledMessageThemeManagerClass = "";
+
+      @Since("26.15.0")
+      public String scheduledMessageThemeDelegateField = "";
     }
 
     public static class HomeTab {
@@ -329,6 +353,9 @@ public class LineVersion {
       public String fieldH3 = "";
       public String methodGetProfile = "getProfile";
       public String fieldMid = "";
+      public String fieldName = "";
+      public String fieldPicturePath = "";
+      public String fieldPictureStatus = "";
     }
 
     public static class ProfileTimestamps {
@@ -451,6 +478,14 @@ public class LineVersion {
       public String profileAvatarBinderClass = "";
       public String profileAvatarBinderMethod = "";
       public String profileAvatarLoaderClass = "";
+      public String talkServiceFactoryClass = "";
+      public String methodGetTalkServiceClient = "";
+      public String syncReasonEnumClass = "";
+      public String methodGetMessageReadRange = "";
+      public String readRangeChatIdField = "";
+      public String readRangeMapField = "";
+      public String readRangeEntryStartField = "";
+      public String readRangeEntryEndField = "";
     }
 
     public static class Unsend {
@@ -499,6 +534,14 @@ public class LineVersion {
       public String incomingMessageParamsMapField = "";
       public String incomingMessageTypeEnumClass = "";
       public String handlerSuccessResultClass = "";
+
+      public String squareUnsendTaskClass = "";
+      public String squareUnsendMessageIdField = "";
+      public String squareDestroyHandlerClass = "";
+      public String methodSquareDestroyHandler = "";
+      public String squareDestroyEventField = "";
+      public String squareEventPayloadField = "";
+      public String squareDestroyMessageIdField = "";
     }
 
     public static class Thrift {
@@ -539,6 +582,13 @@ public class LineVersion {
       public String homeTabAdEnabledMethod = "";
       public String chatTabConfigClass = "";
       public String chatTabAdEnabledMethod = "";
+
+      @Since("26.14.0")
+      public String calendarConfigClass = "";
+
+      @Since("26.14.0")
+      public String calendarAdEnabledMethod = "";
+
       public String keyboardBannerRepoClass = "";
       public String keyboardBannerListMethod = "";
       public String keyboardBannerListParam = "";
@@ -547,6 +597,9 @@ public class LineVersion {
       public String squareAdPlatformEnumClass = "";
       public String squareAdPlatformClass = "";
       public String squareAdPlatformMethod = "";
+      public String squareAdPositionEnumClass = "";
+      public String squareAdPositionClass = "";
+      public String squareAdPositionMethod = "";
     }
 
     public static class Home {
@@ -556,7 +609,7 @@ public class LineVersion {
       public String resNoServicesId = "home_tab_no_services_title";
 
       public String home26FeedTypePrefixes =
-          "HomeFeed,HomeContentsRecommendation,GlobalHomePage,GlobalHomeDefault,AdModel,HomePerformanceAd";
+          "HomeFeed,HomeContentsRecommendation,HomeActivityAiBriefing,HomeTopBanner,HomeTabLypRecommendation,GlobalHomePage,GlobalHomeDefault,GlobalHomeLoungeHoroscope,GlobalHomeRecommendedSticker,AdModel,HomePerformanceAd";
       public String home26ServiceTypePrefixes = "HomeServiceList,GlobalHomeServiceSection";
       public String home26LoadingMoreDataClass = "";
       public String home26ModuleBodyField = "";
@@ -573,6 +626,8 @@ public class LineVersion {
       public String home26FixedServiceCardClass = "";
       public String home26RecentServiceCardClass = "";
       public String home26CalendarCardClass = "";
+      public String home26ManualCardClass = "";
+      public String home26StickerCardClass = "";
     }
 
     public static class Chat {
@@ -615,6 +670,8 @@ public class LineVersion {
       public String searchFtsPrepareMethod = "";
       public String searchFtsBindTextMethod = "";
       public String searchFtsStepMethod = "";
+      public String ftsWorkerSchedulerClass = "";
+      public String methodScheduleFtsWorker = "";
     }
 
     public static class ChatHeader {
@@ -847,6 +904,9 @@ public class LineVersion {
 
       @Since("26.15.0")
       public String chatImageAiButtonMethod = "";
+
+      public String squareAiSummaryInitClass = "";
+      public String squareAiSummaryInitMethod = "";
     }
 
     public static class AgentIInChat {

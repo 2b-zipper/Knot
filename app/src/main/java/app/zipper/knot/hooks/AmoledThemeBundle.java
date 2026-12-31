@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -53,7 +54,7 @@ final class AmoledThemeBundle {
   private static volatile boolean extracted;
   private static File cachedThemeJson;
   private static File cachedThemeFile;
-  private static final Map<String, File> cachedImages = new HashMap<>();
+  private static final Map<String, File> cachedImages = new ConcurrentHashMap<>();
   private static String stamp = "";
 
   private AmoledThemeBundle() {}
@@ -231,8 +232,17 @@ final class AmoledThemeBundle {
   }
 
   private static File writeBytes(File file, byte[] data) throws IOException {
-    try (FileOutputStream out = new FileOutputStream(file)) {
+    File tmp = new File(file.getPath() + "." + android.os.Process.myPid() + ".tmp");
+    try (FileOutputStream out = new FileOutputStream(tmp)) {
       out.write(data);
+    }
+    if (!tmp.renameTo(file)) {
+      tmp.delete();
+      if (!file.isFile()) {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+          out.write(data);
+        }
+      }
     }
     return file;
   }

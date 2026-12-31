@@ -19,21 +19,34 @@ import app.zipper.knot.LoadParam;
 import app.zipper.knot.Main;
 import app.zipper.knot.Reflect;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 public class ChatEditSelectAllHook implements BaseHook {
 
   private static final String LAYOUT_BOTTOM_BUTTONS = "chat_ui_edit_mode_bottom_button";
   private static final String ID_TOGGLE_BUTTON = "chat_ui_edit_mode_bottom_option_toggle_button";
   private static final String ID_EXECUTION_BUTTON = "chat_ui_edit_mode_bottom_execution_button";
-  private static final String ID_MESSAGE_LIST = "chathistory_message_list";
+  private static final String[] ID_MESSAGE_LISTS = {
+    "chathistory_message_list", "message_recycler_view"
+  };
 
+  private static final int CLICK_BOUND_TAG = 0x7f7a0022;
   private static final int[] STATE_PRESSED = {android.R.attr.state_pressed};
   private static final int[] STATE_SELECTED = {android.R.attr.state_selected};
 
   private LineVersion.Config.ChatEditSelectAll cfg;
   private Class<?> providerClass;
+  private final Map<Class<?>, List<Method>> providerMethodsCache =
+      Collections.synchronizedMap(new WeakHashMap<>());
   private volatile int bottomButtonsLayoutId = -1;
+  private static volatile int deleteLabelId = -1;
+  private static volatile int selectAllLabelId = -1;
+  private static volatile int deselectAllLabelId = -1;
 
   @Override
   public void hook(KnotConfig config, LoadParam lpparam) throws Throwable {
@@ -94,19 +107,25 @@ public class ChatEditSelectAllHook implements BaseHook {
 
   private void onToggleLayout(TextView toggleBtn, int execBtnId) {
     try {
+      Object parent = toggleBtn.getParent();
+      if (!(parent instanceof View) || !((View) parent).isShown()) return;
       Context context = toggleBtn.getContext();
       boolean ours = ownsSlot(toggleBtn, context);
 
       if (!isDeleteMode(toggleBtn, execBtnId, context)) {
         // LINE resolves this view only in capture mode, and its hide path no-ops until it does.
-        if (ours) toggleBtn.setVisibility(View.GONE);
+        if (toggleBtn.getTag(CLICK_BOUND_TAG) != null) toggleBtn.setTag(CLICK_BOUND_TAG, null);
+        if (ours && toggleBtn.getVisibility() != View.GONE) toggleBtn.setVisibility(View.GONE);
         return;
       }
 
-      if (!ours) toggleBtn.setText(selectAllLabel(context));
+      if (!ours) setTextIfChanged(toggleBtn, selectAllLabel(context));
       updateButtonText(toggleBtn);
-      toggleBtn.setOnClickListener(v -> handleSelectAll(toggleBtn));
-      toggleBtn.setEnabled(true);
+      if (!ours || toggleBtn.getTag(CLICK_BOUND_TAG) == null) {
+        toggleBtn.setOnClickListener(v -> handleSelectAll(toggleBtn));
+        toggleBtn.setTag(CLICK_BOUND_TAG, Boolean.TRUE);
+      }
+      if (!toggleBtn.isEnabled()) toggleBtn.setEnabled(true);
       if (toggleBtn.getVisibility() != View.VISIBLE) toggleBtn.setVisibility(View.VISIBLE);
     } catch (Exception ignored) {
     }
@@ -127,7 +146,7 @@ public class ChatEditSelectAllHook implements BaseHook {
   private void handleSelectAll(TextView toggleBtn) {
     try {
       Context context = toggleBtn.getContext();
-      Selection selection = resolve(context);
+      Selection selection = resolve(toggleBtn);
       if (selection == null) {
         Knot.log("Knot SelectAll: provider not found");
         return;
@@ -150,34 +169,52 @@ public class ChatEditSelectAllHook implements BaseHook {
   private void updateButtonText(TextView toggleBtn) {
     try {
       Context context = toggleBtn.getContext();
-      Selection selection = resolve(context);
+      Selection selection = resolve(toggleBtn);
       if (selection == null) return;
 
       int selectedCount = selection.selectedCount();
       if (selectedCount > 0 && selectedCount == selection.count) {
-        toggleBtn.setText(deselectAllLabel(context));
+        setTextIfChanged(toggleBtn, deselectAllLabel(context));
       } else if (selectedCount < selection.count) {
-        toggleBtn.setText(selectAllLabel(context));
+        setTextIfChanged(toggleBtn, selectAllLabel(context));
       }
     } catch (Exception ignored) {
     }
   }
 
+  private static void setTextIfChanged(TextView view, String text) {
+    if (!text.contentEquals(view.getText())) view.setText(text);
+  }
+
   private static String deleteLabel(Context context) {
-    return lineString(context, "chat_edit_action_delete");
+    int id = deleteLabelId;
+    if (id == -1) {
+      id = lineStringId(context, "chat_edit_action_delete");
+      deleteLabelId = id;
+    }
+    return context.getString(id);
   }
 
   private static String selectAllLabel(Context context) {
-    return lineString(context, "line_settings_button_selectall");
+    int id = selectAllLabelId;
+    if (id == -1) {
+      id = lineStringId(context, "line_settings_button_selectall");
+      selectAllLabelId = id;
+    }
+    return context.getString(id);
   }
 
   private static String deselectAllLabel(Context context) {
-    return lineString(context, "line_settings_button_deselectall");
+    int id = deselectAllLabelId;
+    if (id == -1) {
+      id = lineStringId(context, "line_settings_button_deselectall");
+      deselectAllLabelId = id;
+    }
+    return context.getString(id);
   }
 
-  private static String lineString(Context context, String resName) {
-    int id = context.getResources().getIdentifier(resName, "string", context.getPackageName());
-    return context.getString(id);
+  private static int lineStringId(Context context, String resName) {
+    return context.getResources().getIdentifier(resName, "string", context.getPackageName());
   }
 
   // LINE styles this slot only in capture mode, as its "hide info" button. Rebuilt from single
@@ -263,8 +300,8 @@ public class ChatEditSelectAllHook implements BaseHook {
     return id == 0 ? fallback : res.getDimension(id);
   }
 
-  private Selection resolve(Context context) {
-    Object adapter = findAdapter(context);
+  private Selection resolve(View anchor) {
+    Object adapter = findAdapter(anchor);
     Object provider = findProvider(adapter);
     return provider == null ? null : new Selection(adapter, provider);
   }
@@ -306,38 +343,60 @@ public class ChatEditSelectAllHook implements BaseHook {
 
   private Object findProvider(Object adapter) {
     if (adapter == null) return null;
-    for (Method m : adapter.getClass().getMethods()) {
-      if (m.getParameterCount() == 0 && providerClass.isAssignableFrom(m.getReturnType())) {
-        try {
-          m.setAccessible(true);
-          Object provider = m.invoke(adapter);
-          if (provider != null) return provider;
-        } catch (Exception ignored) {
+    Class<?> cls = adapter.getClass();
+    List<Method> methods = providerMethodsCache.get(cls);
+    if (methods == null) {
+      methods = new ArrayList<>();
+      for (Method m : cls.getMethods()) {
+        if (m.getParameterCount() == 0 && providerClass.isAssignableFrom(m.getReturnType())) {
+          try {
+            m.setAccessible(true);
+            methods.add(m);
+          } catch (Exception ignored) {
+          }
         }
+      }
+      providerMethodsCache.put(cls, methods);
+    }
+    for (Method m : methods) {
+      try {
+        Object provider = m.invoke(adapter);
+        if (provider != null) return provider;
+      } catch (Exception ignored) {
       }
     }
     return null;
   }
 
-  private static Object findAdapter(Context context) {
+  private static Object findAdapter(View anchor) {
+    Context context = anchor.getContext();
     Activity activity = resolveActivity(context);
-    if (activity == null) return null;
-    int listId =
-        context.getResources().getIdentifier(ID_MESSAGE_LIST, "id", context.getPackageName());
-    View recyclerView = activity.findViewById(listId);
-    if (recyclerView == null) return null;
-    try {
-      return Reflect.callMethod(recyclerView, "getAdapter");
-    } catch (Throwable t) {
-      return null;
+    View searchRoot =
+        activity != null && activity.getWindow() != null
+            ? activity.getWindow().getDecorView()
+            : anchor.getRootView();
+    if (searchRoot == null) return null;
+
+    Resources res = context.getResources();
+    String pkg = context.getPackageName();
+    for (String name : ID_MESSAGE_LISTS) {
+      int listId = res.getIdentifier(name, "id", pkg);
+      if (listId == 0) continue;
+      View recyclerView = searchRoot.findViewById(listId);
+      if (recyclerView == null) continue;
+      try {
+        Object adapter = Reflect.callMethod(recyclerView, "getAdapter");
+        if (adapter != null) return adapter;
+      } catch (Throwable ignored) {
+      }
     }
+    return null;
   }
 
   private static Activity resolveActivity(Context context) {
-    if (context instanceof Activity) return (Activity) context;
-    if (context instanceof ContextWrapper) {
-      Context base = ((ContextWrapper) context).getBaseContext();
-      if (base instanceof Activity) return (Activity) base;
+    while (context instanceof ContextWrapper) {
+      if (context instanceof Activity) return (Activity) context;
+      context = ((ContextWrapper) context).getBaseContext();
     }
     return null;
   }

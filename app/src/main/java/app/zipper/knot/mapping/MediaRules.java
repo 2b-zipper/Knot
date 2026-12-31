@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -413,6 +414,36 @@ final class MediaRules {
                     ClassMatcher.create()
                         .addField(FieldMatcher.create().name("LIGHT"))
                         .addField(FieldMatcher.create().name("DARK"))));
+    String themeManager = Finder.outer(f.returnType(manager, c.nightMode.methodThemeMode));
+    if (!themeManager.isEmpty()) {
+      String schedPkg =
+          Finder.packageOf(f.classUsing("DeleteScheduledMessagesConfirmPopupDialogFragment"));
+      List<String> themeCreators =
+          f.classesIn(
+              schedPkg,
+              ClassMatcher.create()
+                  .addInterface(c.kotlin.function0Class)
+                  .addMethod(
+                      MethodMatcher.create()
+                          .name("invoke")
+                          .addUsingField(FieldMatcher.create().declaredClass(themeManager))));
+      Set<String> candidates = new LinkedHashSet<>();
+      for (String creator : themeCreators) {
+        for (MethodData inv : f.declaredMethods(creator, sig("java.lang.Object").name("invoke"))) {
+          candidates.addAll(Finder.constructs(inv));
+        }
+      }
+      if (!candidates.isEmpty()) {
+        c.nightMode.scheduledMessageThemeManagerClass =
+            f.classAmong(
+                candidates,
+                ClassMatcher.create()
+                    .addInterface(themeManager)
+                    .addField(FieldMatcher.create().type(themeManager)));
+        c.nightMode.scheduledMessageThemeDelegateField =
+            f.fieldOf(c.nightMode.scheduledMessageThemeManagerClass, themeManager);
+      }
+    }
 
     // LINE sets AppCompat's default night mode from its ConfigureNightModeTask
     MethodMatcher applyNightMode = sig("void", "boolean").modifiers(Modifier.STATIC);
@@ -441,7 +472,10 @@ final class MediaRules {
                 .addField(FieldMatcher.create().modifiers(Modifier.STATIC)));
     c.profile.fieldH3 =
         f.field(c.profile.h13baClass, FieldMatcher.create().modifiers(Modifier.STATIC));
-    c.profile.fieldMid =
-        f.propertyField(f.returnType(c.profile.h13baClass, c.profile.methodGetProfile), "mid");
+    String profileCls = f.returnType(c.profile.h13baClass, c.profile.methodGetProfile);
+    c.profile.fieldMid = f.propertyField(profileCls, "mid");
+    c.profile.fieldName = f.propertyField(profileCls, "name");
+    c.profile.fieldPicturePath = f.propertyField(profileCls, "picturePath");
+    c.profile.fieldPictureStatus = f.propertyField(profileCls, "pictureStatus");
   }
 }

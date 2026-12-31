@@ -107,7 +107,7 @@
     <string name="opt_prevent_mark_as_read_label">在加號選單中加入「避免已讀」</string>
     <string name="opt_prevent_mark_as_read_desc">可從聊天分頁右上角的「+」選單開關避免已讀功能。開啟後會一併顯示「傳送後標示已讀」與「表情貼回應後標示已讀」選項。</string>
     <string name="opt_record_read_history_label">記錄已讀記錄</string>
-    <string name="opt_record_read_history_desc">記錄誰在何時已讀了訊息。可從聊天畫面上方的書本圖示或自己訊息的長按選單查看。</string>
+    <string name="opt_record_read_history_desc">記錄誰在何時已讀了訊息。可從聊天畫面上方的書本圖示或訊息的長按選單查看。</string>
     <string name="opt_mark_read_up_to_label">在訊息長按選單中加入「已讀至此」</string>
     <string name="opt_mark_read_up_to_desc">在未讀訊息的長按選單中加入「已讀至此」，可將聊天標示為已讀至所選訊息。</string>
     <string name="mark_read_up_to_title">已讀至此</string>
@@ -149,6 +149,8 @@
     <string name="opt_search_min_1_char_desc">將聊天室內搜尋的最少字數從2個字放寬為1個字。</string>
     <string name="opt_keyword_assist_in_search_bar_label">將搜尋關鍵字輔助嵌入搜尋列</string>
     <string name="opt_keyword_assist_in_search_bar_desc">移除聊天室內搜尋下方的「Agent i Search Keyword Assist」列，改為以搜尋列中的按鈕切換開關。※僅支援LINE 26.15.0以上版本。</string>
+    <string name="opt_keyword_assist_lyp_path_label">以LYP Premium使用搜尋關鍵字輔助</string>
+    <string name="opt_keyword_assist_lyp_path_desc">解除LINE 26.18.2以上版本使用搜尋關鍵字輔助時必須訂閱Agent i+的限制，使其可繼續透過LYP Premium方案使用。</string>
     <string name="opt_show_seconds_in_chat_time_label">在聊天時間中顯示秒數</string>
     <string name="opt_show_seconds_in_chat_time_desc">在每則訊息旁的時間顯示中加入秒數。（例如12:34 → 12:34:56）</string>
     <string name="opt_select_all_in_edit_mode_label">在刪除訊息畫面加入全選按鈕</string>
@@ -160,6 +162,13 @@
     <string name="edit_history_original">原始訊息</string>
     <string name="edit_history_edited">編輯</string>
     <string name="edit_history_delete_confirm_msg">要刪除這則訊息的編輯記錄嗎？</string>
+    <string name="opt_show_scheduled_message_label">在預約訊息顯示圖示</string>
+    <string name="opt_show_scheduled_message_desc">在預約傳送的訊息時間旁顯示藍色時鐘圖示。點擊可查看預約建立時間。</string>
+    <string name="scheduled_message_toast">預約建立時間：%s</string>
+    <string name="scheduled_message_toast_unknown">預約訊息</string>
+    <string name="opt_show_mute_message_label">在無聲訊息顯示圖示</string>
+    <string name="opt_show_mute_message_desc">在無聲傳送的訊息時間旁顯示關閉通知圖示。</string>
+    <string name="mute_message_toast">無聲訊息</string>
     <string name="opt_hide_ai_icon_permanently_label">永久隱藏聊天室的Agent i</string>
     <string name="opt_hide_ai_icon_permanently_desc">永遠隱藏聊天室訊息輸入欄中的Agent i。一般只能隱藏30天，啟用此選項後將不受該設定影響而永久隱藏。</string>
     <string name="opt_open_url_in_default_browser_label">以預設瀏覽器開啟連結</string>
@@ -179,7 +188,7 @@
     <string name="tab_wallet">錢包</string>
     <string name="tab_open_chat">OpenChat</string>
     <string name="opt_remove_open_chat_recommendations_label">隱藏OpenChat分頁的推薦內容</string>
-    <string name="opt_remove_open_chat_recommendations_desc">隱藏OpenChat分頁中的橫幅、熱門排行、分類與直播等非聊天內容，只保留已加入的社群。</string>
+    <string name="opt_remove_open_chat_recommendations_desc">隱藏OpenChat分頁中的橫幅、熱門排行、分類與直播等非聊天內容，只保留已加入的社群。※僅適用於下方列有OpenChat分頁的地區。</string>
     <string name="opt_extend_tab_click_area_label">擴大分頁的點擊範圍</string>
     <string name="opt_extend_tab_click_area_desc">擴大下方分頁的感應範圍，讓分頁更容易點擊。</string>
     <string name="opt_hide_tab_text_label">隱藏分頁標籤</string>
@@ -231,8 +240,10 @@
     <string name="opt_fcm_force_registration_desc">在收不到通知時，重新取得LINE的FCM權杖。</string>
     <string name="fcm_force_registration_started">已開始重新註冊FCM權杖</string>
     <string name="fcm_force_registration_failed">無法開始重新註冊FCM權杖</string>
+    <string name="fcm_force_registration_confirm">將重新取得並重新註冊FCM權杖。若通知正常送達，則無需執行此操作。</string>
+    <string name="fcm_force_registration_ok">重新註冊</string>
     <string name="opt_line_foreground_keep_alive_label">讓LINE常駐為前景服務</string>
-    <string name="opt_line_foreground_keep_alive_desc">耗電量可能增加，但FCM Fix在應用程式被關閉後仍可運作。有助於迴避非root環境下收不到通知的問題。更新Knot時可能需要強制停止或暫停。</string>
+    <string name="opt_line_foreground_keep_alive_desc">讓LINE在背景常駐執行。耗電量可能會增加。</string>
     <string name="opt_disable_custom_ringback_label">停用對方的來電答鈴</string>
     <string name="opt_disable_custom_ringback_desc">撥打電話時，播放預設來電答鈴，而非對方設定的歌曲。</string>
     <string name="opt_use_custom_ringtone_label">使用自訂鈴聲</string>

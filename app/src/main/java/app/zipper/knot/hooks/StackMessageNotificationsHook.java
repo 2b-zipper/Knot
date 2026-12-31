@@ -63,6 +63,7 @@ public class StackMessageNotificationsHook implements BaseHook {
   private static final Set<Intent> handledReplyIntents =
       Collections.newSetFromMap(new WeakHashMap<>());
   private static long selfReplySequence = 0L;
+  private static long clearGeneration = 0L;
   private static NotificationKey lastReplyKey = null;
   private static CharSequence lastReplyText = null;
   private static long lastReplyAtMs = 0L;
@@ -77,15 +78,23 @@ public class StackMessageNotificationsHook implements BaseHook {
             chain -> {
               if (!config.stackMessageNotifications.enabled) return chain.proceed();
 
+              String tag = (String) chain.getArg(0);
+              int id = (int) chain.getArg(1);
+              Notification notification = (Notification) chain.getArg(2);
+              if (notification == null
+                  || (notification.extras != null
+                      && notification.extras.getBoolean(
+                          NotificationMediaPreviewHook.REPOST_MARKER, false))) {
+                return chain.proceed();
+              }
+              LineVersion.Config version = LineVersion.get();
+              if (version == null
+                  || !isLineMessageNotificationTag(version.notification, tag)
+                  || !isLineMessageNotification(notification)) {
+                return chain.proceed();
+              }
+
               synchronized (NotificationMediaPreviewHook.NOTIFICATION_POST_LOCK) {
-                String tag = (String) chain.getArg(0);
-                int id = (int) chain.getArg(1);
-                Notification notification = (Notification) chain.getArg(2);
-                if (notification.extras != null
-                    && notification.extras.getBoolean(
-                        NotificationMediaPreviewHook.REPOST_MARKER, false)) {
-                  return chain.proceed();
-                }
                 Notification stacked =
                     mergeNotification(Knot.currentApplication(), tag, id, notification);
                 if (stacked == notification) return chain.proceed();
@@ -132,6 +141,21 @@ public class StackMessageNotificationsHook implements BaseHook {
 
   static Notification mergeNotification(
       Context context, String tag, int id, Notification notification) {
+    if (context == null || !isLineMessageNotification(notification)) return notification;
+    LineVersion.Config version = LineVersion.get();
+    if (version == null || !isLineMessageNotificationTag(version.notification, tag)) {
+      return notification;
+    }
+    return mergeNotification(
+        context,
+        tag,
+        id,
+        notification,
+        findActiveNotification(context, new NotificationKey(tag, id)));
+  }
+
+  static Notification mergeNotification(
+      Context context, String tag, int id, Notification notification, Notification active) {
     LineVersion.Config version = LineVersion.get();
     if (version == null) return notification;
     LineVersion.Config.Notification notificationConfig = version.notification;
@@ -151,7 +175,7 @@ public class StackMessageNotificationsHook implements BaseHook {
     String chatId = stringExtra(extras, notificationConfig.chatIdExtra);
     if (hasText(chatId)) rememberChatKey(chatId, key);
     List<MessageLine> incoming = incomingLines(extras, messageId, text);
-    List<MessageLine> lines = mergedLines(context, key, incoming);
+    List<MessageLine> lines = mergedLines(key, active, incoming);
     if (lines.size() <= 1) return notification;
 
     try {
@@ -196,12 +220,16 @@ public class StackMessageNotificationsHook implements BaseHook {
     CharSequence replyText = firstReplyText(results);
     if (!hasText(replyText)) return;
 
+    NotificationKey key;
+    long now;
+    long clearGen;
+    boolean needsActive;
     synchronized (StackMessageNotificationsHook.class) {
       if (intent != null && !handledReplyIntents.add(intent)) return;
-      NotificationKey key = resolveReplyKey(intent);
+      key = resolveReplyKey(intent);
       if (key == null) return;
 
-      long now = SystemClock.elapsedRealtime();
+      now = SystemClock.elapsedRealtime();
       if (key.equals(lastReplyKey)
           && sameText(replyText, lastReplyText)
           && now - lastReplyAtMs <= DUPLICATE_REPLY_WINDOW_MS) {
@@ -211,7 +239,19 @@ public class StackMessageNotificationsHook implements BaseHook {
       lastReplyText = replyText;
       lastReplyAtMs = now;
 
-      recordDirectReplyLocked(Knot.currentApplication(), key, replyText, now);
+      needsActive = stackedLines.get(key) == null;
+      if (!needsActive) {
+        recordDirectReplyLocked(key, null, replyText, now);
+        return;
+      }
+      clearGen = clearGeneration;
+    }
+
+    Context context = Knot.currentApplication();
+    Notification active = context != null ? findActiveNotification(context, key) : null;
+    synchronized (StackMessageNotificationsHook.class) {
+      if (clearGeneration != clearGen) return;
+      recordDirectReplyLocked(key, active, replyText, now);
     }
   }
 
@@ -252,18 +292,15 @@ public class StackMessageNotificationsHook implements BaseHook {
   }
 
   private static void recordDirectReplyLocked(
-      Context context, NotificationKey key, CharSequence replyText, long now) {
+      NotificationKey key, Notification active, CharSequence replyText, long now) {
     List<MessageLine> lines = new ArrayList<>();
     StackState cachedState = stackedLines.get(key);
     if (cachedState != null) {
       for (MessageLine line : cachedState.lines) {
         addLine(lines, line);
       }
-    } else if (context != null) {
-      Notification active = findActiveNotification(context, key);
-      if (active != null && active.extras != null) {
-        seedLinesFromNotification(lines, active);
-      }
+    } else if (active != null && active.extras != null) {
+      seedLinesFromNotification(lines, active);
     }
 
     String replyId = SELF_REPLY_ID_PREFIX + (++selfReplySequence);
@@ -273,9 +310,8 @@ public class StackMessageNotificationsHook implements BaseHook {
   }
 
   private static synchronized List<MessageLine> mergedLines(
-      Context context, NotificationKey key, List<MessageLine> incomingLines) {
+      NotificationKey key, Notification active, List<MessageLine> incomingLines) {
     List<MessageLine> lines = new ArrayList<>();
-    Notification active = findActiveNotification(context, key);
     StackState cachedState = stackedLines.get(key);
     long now = SystemClock.elapsedRealtime();
     boolean recentMediaHandoff =
@@ -410,7 +446,7 @@ public class StackMessageNotificationsHook implements BaseHook {
       mediaExtras.putString(MEDIA_MESSAGE_ID_EXTRA, messageId);
       builder.addExtras(mediaExtras);
       Notification built = builder.build();
-      return stackEnabled ? mergeNotification(context, tag, id, built) : built;
+      return stackEnabled ? mergeNotification(context, tag, id, built, base) : built;
     } catch (Throwable t) {
       Knot.log("Knot: media MessagingStyle build failed: " + t.getClass().getSimpleName());
       return null;
@@ -430,8 +466,9 @@ public class StackMessageNotificationsHook implements BaseHook {
     return style;
   }
 
-  private static synchronized void clearStack(String tag, int id) {
+  static synchronized void clearStack(String tag, int id) {
     if (tag == null) {
+      clearGeneration++;
       List<NotificationKey> keys = new ArrayList<>();
       for (NotificationKey key : stackedLines.keySet()) {
         if (key.id == id) keys.add(key);
@@ -443,6 +480,7 @@ public class StackMessageNotificationsHook implements BaseHook {
     }
     LineVersion.Config version = LineVersion.get();
     if (version != null && isLineMessageNotificationTag(version.notification, tag)) {
+      clearGeneration++;
       removeStackedKeyLocked(new NotificationKey(tag, id));
     }
   }
@@ -453,6 +491,7 @@ public class StackMessageNotificationsHook implements BaseHook {
   }
 
   private static synchronized void clearAllStacks() {
+    clearGeneration++;
     stackedLines.clear();
     chatIdToKey.clear();
     clearLastReplyLocked();

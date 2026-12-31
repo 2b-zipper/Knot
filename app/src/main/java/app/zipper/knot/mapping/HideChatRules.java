@@ -4,6 +4,8 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
@@ -123,29 +125,14 @@ final class HideChatRules {
     c.permanentHideChat.alphaModifierClass = Finder.declaring(alpha);
     c.permanentHideChat.methodAlphaModifier = Finder.name(alpha);
 
-    // TextButton(onClick, modifier, content), by its Compose group key
-    c.permanentHideChat.textButtonClass =
-        Finder.declaring(
-            f.methodDataAnywhere(
-                sig(
-                        "void",
-                        c.kotlin.function0Class,
-                        modifier,
-                        c.kotlin.function2Class,
-                        c.compose.composerClass,
-                        "int")
-                    .modifiers(Modifier.STATIC)
-                    .usingNumbers(-2074112678)));
-    c.permanentHideChat.methodTextButton =
-        f.method(
-            c.permanentHideChat.textButtonClass,
-            MethodMatcher.create().addInvoke("Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;"));
-
+    Set<String> stringResCandidates = new LinkedHashSet<>();
+    for (MethodData m :
+        f.declaredMethods(c.agentIInChat.toggleComposableClass, MethodMatcher.create())) {
+      stringResCandidates.addAll(Finder.invokedClasses(m));
+    }
     c.permanentHideChat.stringResourceClass =
-        f.clsIn(
-            Finder.packageOf(
-                f.classUsing(
-                    "Only VectorDrawables and rasterized asset types are supported ex. PNG, JPG, WEBP")),
+        f.classAmong(
+            stringResCandidates,
             ClassMatcher.create()
                 .addMethod(
                     sig(
@@ -179,6 +166,34 @@ final class HideChatRules {
                 .modifiers(Modifier.STATIC));
     c.permanentHideChat.hidePopupClass = Finder.declaring(popup);
     c.permanentHideChat.methodHidePopup = Finder.name(popup);
+
+    String modifier =
+        f.returnType(c.compose.onGloballyPositionedClass, c.compose.methodOnGloballyPositioned);
+    Set<String> buttonCandidates = new LinkedHashSet<>();
+    for (String lambda : Finder.constructs(popup)) {
+      for (MethodData inv : f.declaredMethods(lambda, MethodMatcher.create().name("invoke"))) {
+        buttonCandidates.addAll(Finder.invokedClasses(inv));
+      }
+    }
+    // TextButton(onClick, modifier, content), by its Compose group key
+    c.permanentHideChat.textButtonClass =
+        f.classAmong(
+            buttonCandidates,
+            ClassMatcher.create()
+                .addMethod(
+                    sig(
+                            "void",
+                            c.kotlin.function0Class,
+                            modifier,
+                            c.kotlin.function2Class,
+                            c.compose.composerClass,
+                            "int")
+                        .modifiers(Modifier.STATIC)
+                        .usingNumbers(-2074112678)));
+    c.permanentHideChat.methodTextButton =
+        f.method(
+            c.permanentHideChat.textButtonClass,
+            MethodMatcher.create().addInvoke("Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;"));
     // Reads the request's chat type; R8 merges it with unrelated lambdas from 26.17.0
     c.permanentHideChat.hidePopupMessageClass =
         f.classAmong(
