@@ -1,4 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher"
-    android:inset="27%" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51.01,36.80 L50.43,36.22 A10.04,10.04,0,0,0,36.22,50.43 L51.01,65.22"
+        android:strokeColor="#08DE74"
+        android:strokeLineCap="butt"
+        android:strokeWidth="6.55" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M56.99,71.20 L57.57,71.78 A10.04,10.04,0,0,0,71.78,57.57 L56.99,42.78"
+        android:strokeColor="#08DE74"
+        android:strokeLineCap="butt"
+        android:strokeWidth="6.55" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M71.20,51.01 L71.78,50.43 A10.04,10.04,0,0,0,57.57,36.22 L42.78,51.01"
+        android:strokeColor="#08DE74"
+        android:strokeLineCap="butt"
+        android:strokeWidth="6.55" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36.80,56.99 L36.22,57.57 A10.04,10.04,0,0,0,50.43,71.78 L65.22,56.99"
+        android:strokeColor="#08DE74"
+        android:strokeLineCap="butt"
+        android:strokeWidth="6.55" />
+
+</vector>
