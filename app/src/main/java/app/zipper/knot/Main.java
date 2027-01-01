@@ -274,6 +274,7 @@ public class Main extends XposedModule {
       applyHook(new HomeTabTypeHook(), lpparam);
     }
     if (options.useCustomFont.enabled) applyHook(new FontUnlockHook(), lpparam);
+    if (options.changeAppIcon.enabled) applyHook(new AppIconHook(), lpparam);
     if (options.useAmoledTheme.enabled) applyHook(new AmoledThemeHook(), lpparam);
     if (options.isEffective(options.forceDarkModeUi)) {
       applyHook(new ForceDarkModeUiHook(), lpparam);

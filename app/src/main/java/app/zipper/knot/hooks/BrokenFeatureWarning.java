@@ -187,6 +187,7 @@ public class BrokenFeatureWarning implements BaseHook {
         RemoveHeaderButtons.class,
         RemoveTalkRoomAgentIToggle.class);
     add(f, o.useCustomFont, FontUnlockHook.class);
+    add(f, o.changeAppIcon, AppIconHook.class);
     add(f, o.useAmoledTheme, AmoledThemeHook.class);
     add(f, o.forceDarkModeUi, ForceDarkModeUiHook.class);
     add(f, o.showThemeOnSubDevice, ShowThemeOnSubDeviceHook.class);
