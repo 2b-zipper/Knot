@@ -13,10 +13,6 @@ final class AppIconRules {
 
   private AppIconRules() {}
 
-  // LINE gates its icon catalog behind an entitlement check and rolls the applied icon back
-  // once the server-side record disagrees. The enum anchors on the aliases of the two stock
-  // icons every install offers, kept verbatim as manifest component names; the facade adds
-  // shape matching because the synthetic classes around it share its string.
   private static void appIcon(Finder f, LineVersion.Config c) {
     c.appIcon.iconEnumClass =
         f.classUsing(
@@ -30,6 +26,7 @@ final class AppIconRules {
 
     c.appIcon.fieldIconName = f.field(iconEnum, FieldMatcher.create().name("iconName"));
     c.appIcon.fieldAliasName = f.field(iconEnum, FieldMatcher.create().name("aliasName"));
+    // Synthetic classes share "appIconRepository", so narrow by method shape.
     c.appIcon.facadeImplClass =
         f.classUsing(
             ClassMatcher.create().addMethod(sig("boolean")).addMethod(sig("void")),

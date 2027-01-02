@@ -35,9 +35,8 @@ public final class RestartActivity extends Activity {
   private boolean relaunched;
 
   public static void restartNow(Context ctx) {
-    // The pending app icon, if any, switches here: right before the process dies, where
-    // disabling the outgoing alias cannot break a window the user is looking at, and before
-    // requestRestart flushes SettingsStore so the snapshot update persists.
+    // Switch launcher alias just before exit (and before SettingsStore.flush) to avoid tearing
+    // down an active task.
     try {
       AppIconHook.applySavedIcon(ctx);
     } catch (Throwable t) {

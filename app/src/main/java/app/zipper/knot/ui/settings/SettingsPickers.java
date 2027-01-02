@@ -198,9 +198,7 @@ final class SettingsPickers {
 
     String saved = SettingsStore.getString(item.key, item.defaultValue);
     String current = saved.isEmpty() ? AppIconHook.DEFAULT_ICON : saved;
-    // Every choice — including the stock icon — saves its explicit name, so "never picked"
-    // and "picked Default" stay distinguishable (an empty value must keep meaning "Knot
-    // never touched the aliases"). The choice commits only on Apply.
+    // Save "basic_default" explicitly so an empty value keeps meaning "never chosen".
     final String[] pending = {current};
 
     SettingsDialogs.showCustomSheet(
@@ -261,9 +259,7 @@ final class SettingsPickers {
     cell.setBackground(SettingsDialogs.rippleDrawable(rippleColor, null, radius));
 
     ImageView image = new ImageView(ctx);
-    // Adaptive icons rasterize into a bitmap sized by their bounds; FIT_XY pins those
-    // bounds to the cell, so every icon renders at the cell's own resolution no matter
-    // what intrinsic size its vector art declares
+    // FIT_XY forces adaptive icons to rasterize at cell bounds rather than small intrinsic sizes.
     image.setScaleType(ImageView.ScaleType.FIT_XY);
     Drawable art = AppIconHook.iconDrawable(ctx, name);
     if (art != null) image.setImageDrawable(art);
@@ -276,8 +272,6 @@ final class SettingsPickers {
     return cell;
   }
 
-  // Chooses column count from the sheet's actual measured width so narrow screens don't clip
-  // and landscape / wide screens show more icons per row without manual rotation handling.
   private static final class IconGridLayout extends ViewGroup {
     private final int cellSize;
     private final int minColGap;

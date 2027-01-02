@@ -1044,8 +1044,6 @@ public class LineVersion {
 
     public static class AppIcon {
       public String iconEnumClass = "";
-      // Kotlin keeps property field names through R8; resolving them catches renames at
-      // mapping time instead of as silent behavior changes in the picker
       public String fieldIconName = "";
       public String fieldAliasName = "";
       public String facadeImplClass = "";

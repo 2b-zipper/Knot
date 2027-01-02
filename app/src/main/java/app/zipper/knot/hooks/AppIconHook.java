@@ -20,13 +20,10 @@ import java.util.List;
 
 public class AppIconHook implements BaseHook {
 
-  // BASIC_DEFAULT's icon name; the launcher alias itself stays LINE's real launcher activity
   public static final String DEFAULT_ICON = "basic_default";
   private static final String LAUNCHER_PREFIX = "ic_launcher_";
 
-  // The icon LINE had selected before Knot first overrode the aliases; restoring it on a
-  // switch-off restart keeps LINE's startup reconciliation from re-applying its icon on a
-  // live process, which tears the task down and looks like a force-stop
+  // LINE's icon before Knot first switched aliases, restored when the feature is turned off.
   private static final String SNAPSHOT_KEY = "app_icon_line_snapshot";
 
   private static volatile ClassLoader classLoader;
@@ -39,9 +36,6 @@ public class AppIconHook implements BaseHook {
     classLoader = lpparam.classLoader;
     hookFacade(cfg.appIcon, lpparam.classLoader);
 
-    // Read-only check dispatched off the main thread once startup settles: aliases are never
-    // rewritten while LINE runs, because disabling the alias that fronts the launcher makes
-    // the system drop its task right after launch, which looks like LINE being force-stopped
     Looper.getMainLooper()
         .getQueue()
         .addIdleHandler(
@@ -67,16 +61,8 @@ public class AppIconHook implements BaseHook {
     Knot.log("Knot: AppIcon hooked " + hooked + " facade methods on " + cfg.facadeImplClass);
   }
 
-  // Switches launcher aliases, called immediately before the process dies (restart
-  // flows), so the outgoing alias's task is about to be torn down anyway and no visible
-  // window breaks. A no-op when the applied alias already matches: restarts fire on
-  // every settings change and identical flips are pure PackageManager churn.
-  // Self-contained on purpose: the restart right after flipping the switch on runs in a
-  // session where hook() never fired (the switch was off when the process loaded), so
-  // the mapping and class loader resolve here, not from hook state.
-  // Switch on applies the Knot choice. Switch off restores the snapshot of LINE's own
-  // selection (SNAPSHOT_KEY), so LINE's startup reconciliation finds the alias matching
-  // its record; with neither, Knot never touched the aliases and leaves them alone.
+  // Called just before process exit; resolves its own context because hook() does not run while
+  // disabled.
   public static boolean applySavedIcon(Context ctx) {
     LineVersion.Config cfg = LineVersion.get();
     if (cfg == null
@@ -109,8 +95,6 @@ public class AppIconHook implements BaseHook {
     } else {
       desired = SettingsStore.getString(SNAPSHOT_KEY, "");
       if (desired.isEmpty()) return false;
-      // One-shot: once restored, LINE owns the state again and a future switch-on
-      // re-snapshots whatever LINE selected in the meantime
       SettingsStore.save(SNAPSHOT_KEY, "");
     }
     try {
@@ -123,8 +107,6 @@ public class AppIconHook implements BaseHook {
         Knot.log("Knot: AppIcon: alias assets for " + desired + " are gone; keeping current");
         return false;
       }
-      // Only touch the aliases when something actually changed; restarts happen for
-      // unrelated settings too and identical flips are pure PackageManager churn
       if (enabled == null) enabled = enabledIconNames(context, cfg, cl);
       if (enabled.size() == 1 && desired.equals(enabled.get(0))) return false;
       applyIcon(context, cfg, cl, icon);
@@ -144,8 +126,6 @@ public class AppIconHook implements BaseHook {
     return Knot.currentApplication();
   }
 
-  // Informational only: reports drift between the saved choice and the applied alias so
-  // the log explains why the icon is not the saved one until the next restart
   private static void logPendingIcon() {
     try {
       if (!Main.options.changeAppIcon.enabled) return;
@@ -219,8 +199,6 @@ public class AppIconHook implements BaseHook {
     }
   }
 
-  // The alias must exist in the installed manifest (enabled or disabled); a name deleted
-  // from the manifest would disable every launchable entry when applied
   private static boolean hasAliasAssets(
       Context context, LineVersion.Config cfg, ClassLoader cl, Object icon) throws Exception {
     PackageManager pm = context.getPackageManager();
@@ -288,10 +266,7 @@ public class AppIconHook implements BaseHook {
     return null;
   }
 
-  // Lists every icon whose assets are still shipped, even ones LINE's UI hides for being
-  // outside their event period; retired icons whose assets were stripped drop out here.
-  // BASIC_DEFAULT always leads — its art is the application icon (mipmap/icon), not an
-  // ic_launcher_* asset, so it is unconditionally included.
+  // Default icon uses mipmap/icon rather than ic_launcher_*, so include it unconditionally.
   public static List<String> availableIcons(Context ctx, ClassLoader cl) {
     List<String> names = new ArrayList<>();
     names.add(DEFAULT_ICON);
@@ -331,12 +306,6 @@ public class AppIconHook implements BaseHook {
     return names;
   }
 
-  // The picker thumbnail, handed over untouched: an AdaptiveIconDrawable masks itself
-  // with the device's own launcher shape, so the cell must not clip it itself. The
-  // platform rasterizes adaptive layers into a bitmap sized by the drawable's bounds,
-  // and some of LINE's vectors declare a small intrinsic size (38dp where the canvas is
-  // 108dp), so the cell draws FIT_XY to rasterize at the cell's resolution instead of
-  // upscaling from that intrinsic size.
   public static Drawable iconDrawable(Context ctx, String iconName) {
     try {
       String resName = LAUNCHER_PREFIX + iconName;
