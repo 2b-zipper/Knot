@@ -296,7 +296,10 @@ public class AppIconHook implements BaseHook {
     List<String> names = new ArrayList<>();
     names.add(DEFAULT_ICON);
     LineVersion.Config cfg = LineVersion.get();
-    if (cfg == null || cfg.appIcon.iconEnumClass.isEmpty() || cfg.appIcon.fieldIconName.isEmpty()) {
+    if (cfg == null
+        || cfg.appIcon.iconEnumClass.isEmpty()
+        || cfg.appIcon.fieldIconName.isEmpty()
+        || cfg.appIcon.fieldAliasName.isEmpty()) {
       return names;
     }
     try {
@@ -304,13 +307,20 @@ public class AppIconHook implements BaseHook {
       Object[] constants = enumClass.getEnumConstants();
       if (constants == null) return names;
       Field iconField = enumClass.getDeclaredField(cfg.appIcon.fieldIconName);
+      Field aliasField = enumClass.getDeclaredField(cfg.appIcon.fieldAliasName);
       iconField.setAccessible(true);
+      aliasField.setAccessible(true);
+      PackageManager pm = ctx.getPackageManager();
       String pkg = ctx.getPackageName();
       for (Object entry : constants) {
         Object name = iconField.get(entry);
-        if (!(name instanceof String)) continue;
+        Object alias = aliasField.get(entry);
+        if (!(name instanceof String) || !(alias instanceof String)) continue;
         if (name.equals(DEFAULT_ICON)) continue;
         if (ctx.getResources().getIdentifier(LAUNCHER_PREFIX + name, "mipmap", pkg) == 0) {
+          continue;
+        }
+        if (!componentExists(pm, new ComponentName(pkg, pkg + "." + alias))) {
           continue;
         }
         names.add((String) name);
