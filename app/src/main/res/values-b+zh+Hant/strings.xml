@@ -42,6 +42,7 @@
     <string name="sec_tabs_header">分頁與標題列</string>
     <string name="sec_ai">AI</string>
     <string name="sec_font">字型</string>
+    <string name="sec_app_icon">應用程式圖示</string>
     <string name="sec_theme">主題</string>
     <string name="sec_notification_message">訊息通知</string>
     <string name="sec_notification_delivery">通知接收</string>
@@ -211,6 +212,12 @@
     <string name="file_clear">刪除</string>
     <string name="file_picker_unavailable">無法開啟檔案選擇器。</string>
     <string name="file_import_failed">無法匯入選取的檔案。</string>
+    <string name="opt_change_app_icon_label">變更應用程式圖示</string>
+    <string name="opt_change_app_icon_desc">套用LINE內含的任意應用程式圖示。</string>
+    <string name="opt_app_icon_name_label">應用程式圖示</string>
+    <string name="opt_app_icon_name_desc">選擇顯示於啟動器的圖示。點擊「套用」並重新啟動LINE後生效。</string>
+    <string name="app_icon_default">預設</string>
+    <string name="app_icon_apply">套用</string>
     <string name="opt_use_amoled_theme_label">套用AMOLED主題</string>
     <string name="opt_use_amoled_theme_desc">套用AMOLED主題。必須關閉『深色模式時套用「黑色」主題』。選單與對話框也會套用AMOLED的配色。</string>
     <string name="opt_force_dark_mode_ui_label">套用主題時仍維持深色介面</string>

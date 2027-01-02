@@ -42,6 +42,7 @@
     <string name="sec_tabs_header">タブとヘッダー</string>
     <string name="sec_ai">AI</string>
     <string name="sec_font">フォント</string>
+    <string name="sec_app_icon">アプリアイコン</string>
     <string name="sec_theme">テーマ</string>
     <string name="sec_notification_message">メッセージの通知</string>
     <string name="sec_notification_delivery">通知の受信</string>
@@ -211,6 +212,12 @@
     <string name="file_clear">削除</string>
     <string name="file_picker_unavailable">ファイル選択画面を開けませんでした。</string>
     <string name="file_import_failed">選択したファイルを読み込めませんでした。</string>
+    <string name="opt_change_app_icon_label">アプリアイコンを変更</string>
+    <string name="opt_change_app_icon_desc">LINEに含まれる任意のアプリアイコンを適用します。</string>
+    <string name="opt_app_icon_name_label">アプリアイコン</string>
+    <string name="opt_app_icon_name_desc">ランチャーに表示するアイコンを選択します。「適用」をタップ後、LINEを再起動すると反映されます。</string>
+    <string name="app_icon_default">デフォルト</string>
+    <string name="app_icon_apply">適用</string>
     <string name="opt_use_amoled_theme_label">AMOLEDテーマを適用する</string>
     <string name="opt_use_amoled_theme_desc">AMOLEDテーマを適用します。『ダークモードでは「ブラック」着せかえを適用』をオフにする必要があります。メニューやダイアログもAMOLEDの配色に揃えます。</string>
     <string name="opt_force_dark_mode_ui_label">着せかえ適用中もダークモードUIを維持</string>
