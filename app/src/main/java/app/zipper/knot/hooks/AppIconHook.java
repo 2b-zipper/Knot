@@ -2,6 +2,7 @@ package app.zipper.knot.hooks;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.Looper;
@@ -94,14 +95,15 @@ public class AppIconHook implements BaseHook {
       Knot.log("Knot: AppIcon apply failed", t);
       return false;
     }
+    List<String> enabled = null;
     String desired;
     if (Main.options.changeAppIcon.enabled) {
       desired = Main.options.appIconName.value;
       if (desired == null || desired.isEmpty()) return false;
       if (SettingsStore.getString(SNAPSHOT_KEY, "").isEmpty()) {
-        String lineSide = currentIconName(context, cfg, cl);
-        if (lineSide != null && !lineSide.equals(desired)) {
-          SettingsStore.save(SNAPSHOT_KEY, lineSide);
+        enabled = enabledIconNames(context, cfg, cl);
+        if (!enabled.isEmpty() && !enabled.get(0).equals(desired)) {
+          SettingsStore.save(SNAPSHOT_KEY, enabled.get(0));
         }
       }
     } else {
@@ -123,8 +125,8 @@ public class AppIconHook implements BaseHook {
       }
       // Only touch the aliases when something actually changed; restarts happen for
       // unrelated settings too and identical flips are pure PackageManager churn
-      String current = currentIconName(context, cfg, cl);
-      if (desired.equals(current)) return false;
+      if (enabled == null) enabled = enabledIconNames(context, cfg, cl);
+      if (enabled.size() == 1 && desired.equals(enabled.get(0))) return false;
       applyIcon(context, cfg, cl, icon);
       Knot.log("Knot: AppIcon applied " + desired);
       return true;
@@ -153,13 +155,13 @@ public class AppIconHook implements BaseHook {
       ClassLoader cl = classLoader;
       Context context = Knot.currentApplication();
       if (cfg == null || cl == null || context == null) return;
-      String current = currentIconName(context, cfg, cl);
-      if (!desired.equals(current)) {
+      List<String> enabled = enabledIconNames(context, cfg, cl);
+      if (enabled.size() != 1 || !desired.equals(enabled.get(0))) {
         Knot.log(
             "Knot: AppIcon: saved "
                 + desired
-                + " is pending; applied alias is "
-                + (current == null ? "unknown" : current)
+                + " is pending; applied aliases: "
+                + (enabled.isEmpty() ? "none" : enabled)
                 + " (applies on LINE restart)");
       }
     } catch (Throwable t) {
@@ -167,13 +169,13 @@ public class AppIconHook implements BaseHook {
     }
   }
 
-  // Returns the icon name whose launcher alias currently reads as enabled, mirroring how
-  // LINE's own repository detects the applied icon; null when the state cannot be read
-  private static String currentIconName(Context context, LineVersion.Config cfg, ClassLoader cl) {
+  private static List<String> enabledIconNames(
+      Context context, LineVersion.Config cfg, ClassLoader cl) {
+    List<String> names = new ArrayList<>();
     try {
       Class<?> enumClass = Reflect.findClass(cfg.appIcon.iconEnumClass, cl);
       Object[] constants = enumClass.getEnumConstants();
-      if (constants == null) return null;
+      if (constants == null) return names;
       Field aliasField = enumClass.getDeclaredField(cfg.appIcon.fieldAliasName);
       Field iconField = enumClass.getDeclaredField(cfg.appIcon.fieldIconName);
       aliasField.setAccessible(true);
@@ -181,17 +183,39 @@ public class AppIconHook implements BaseHook {
       PackageManager pm = context.getPackageManager();
       String pkg = context.getPackageName();
       for (Object entry : constants) {
-        ComponentName cn = new ComponentName(pkg, pkg + "." + aliasField.get(entry));
-        int state = pm.getComponentEnabledSetting(cn);
-        if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            || state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
-          return (String) iconField.get(entry);
+        Object alias = aliasField.get(entry);
+        Object iconName = iconField.get(entry);
+        if (!(alias instanceof String) || !(iconName instanceof String)) continue;
+        if (isComponentEnabled(pm, new ComponentName(pkg, pkg + "." + alias))) {
+          names.add((String) iconName);
         }
       }
-      return null;
     } catch (Throwable t) {
       Knot.log("Knot: AppIcon state read failed", t);
-      return null;
+    }
+    return names;
+  }
+
+  // Untouched aliases report DEFAULT even when android:enabled="false" in the manifest.
+  private static boolean isComponentEnabled(PackageManager pm, ComponentName cn) {
+    int state = pm.getComponentEnabledSetting(cn);
+    if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+      return componentExists(pm, cn);
+    }
+    if (state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) return false;
+    try {
+      ActivityInfo info = pm.getActivityInfo(cn, PackageManager.MATCH_DISABLED_COMPONENTS);
+      return info != null && info.enabled;
+    } catch (PackageManager.NameNotFoundException missing) {
+      return false;
+    }
+  }
+
+  private static boolean componentExists(PackageManager pm, ComponentName cn) {
+    try {
+      return pm.getActivityInfo(cn, PackageManager.MATCH_DISABLED_COMPONENTS) != null;
+    } catch (PackageManager.NameNotFoundException missing) {
+      return false;
     }
   }
 
@@ -205,19 +229,11 @@ public class AppIconHook implements BaseHook {
         Reflect.findClass(cfg.appIcon.iconEnumClass, cl)
             .getDeclaredField(cfg.appIcon.fieldAliasName);
     aliasField.setAccessible(true);
-    String alias = (String) aliasField.get(icon);
-    ComponentName cn = new ComponentName(pkg, pkg + "." + alias);
-    try {
-      return pm.getActivityInfo(cn, PackageManager.MATCH_DISABLED_COMPONENTS) != null;
-    } catch (PackageManager.NameNotFoundException missing) {
-      return false;
-    }
+    Object alias = aliasField.get(icon);
+    if (!(alias instanceof String)) return false;
+    return componentExists(pm, new ComponentName(pkg, pkg + "." + alias));
   }
 
-  // Switches the alias with the minimum change: enable the target and disable only the
-  // currently enabled one. The fewer components flip, the less the system juggles tasks;
-  // the exact one-enabled invariant LINE's repository maintains is restored naturally
-  // over successive picks.
   static void applyIcon(Context context, LineVersion.Config cfg, ClassLoader cl, Object icon)
       throws Exception {
     Class<?> enumClass = Reflect.findClass(cfg.appIcon.iconEnumClass, cl);
@@ -228,35 +244,34 @@ public class AppIconHook implements BaseHook {
 
     PackageManager pm = context.getPackageManager();
     String pkg = context.getPackageName();
-    String targetAlias = (String) aliasField.get(icon);
+    Object targetObj = aliasField.get(icon);
+    if (!(targetObj instanceof String)) return;
+    String targetAlias = (String) targetObj;
 
-    String currentAlias = null;
-    for (Object entry : constants) {
-      ComponentName cn = new ComponentName(pkg, pkg + "." + aliasField.get(entry));
-      int state = pm.getComponentEnabledSetting(cn);
-      if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-          || state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
-        currentAlias = (String) aliasField.get(entry);
-        break;
-      }
-    }
+    // Enable the target first so the app always keeps a launchable entry.
     pm.setComponentEnabledSetting(
         new ComponentName(pkg, pkg + "." + targetAlias),
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
         PackageManager.DONT_KILL_APP);
-    if (currentAlias != null && !currentAlias.equals(targetAlias)) {
-      pm.setComponentEnabledSetting(
-          new ComponentName(pkg, pkg + "." + currentAlias),
-          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-          PackageManager.DONT_KILL_APP);
+
+    List<String> disabled = new ArrayList<>();
+    for (Object entry : constants) {
+      Object aliasObj = aliasField.get(entry);
+      if (!(aliasObj instanceof String)) continue;
+      String alias = (String) aliasObj;
+      if (alias.equals(targetAlias)) continue;
+      ComponentName cn = new ComponentName(pkg, pkg + "." + alias);
+      if (isComponentEnabled(pm, cn)) {
+        pm.setComponentEnabledSetting(
+            cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        disabled.add(alias);
+      }
     }
     Knot.log(
         "Knot: AppIcon alias "
             + targetAlias
             + " enabled"
-            + (currentAlias != null && !currentAlias.equals(targetAlias)
-                ? ", " + currentAlias + " disabled"
-                : ""));
+            + (disabled.isEmpty() ? "" : ", disabled " + disabled));
   }
 
   static Object resolveIcon(LineVersion.Config cfg, String iconName, ClassLoader cl)
