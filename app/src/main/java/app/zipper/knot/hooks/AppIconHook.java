@@ -52,25 +52,18 @@ public class AppIconHook implements BaseHook {
             });
   }
 
-  // LINE hides the icon shelf and its deep links behind boolean entitlement checks and rolls
-  // the applied icon back when the server-side record disagrees; everything goes through
-  // no-arg boolean/void methods on the facade implementation, so matching by shape keeps
-  // working when R8 renames them per build
+  // Suppresses LINE's startup rollback and GSS icon verification.
   private static void hookFacade(LineVersion.Config.AppIcon cfg, ClassLoader cl) throws Throwable {
     if (cfg.facadeImplClass.isEmpty()) return;
     Class<?> facade = Reflect.findClass(cfg.facadeImplClass, cl);
-    int gated = 0;
-    for (Method m : facade.getDeclaredMethods()) {
-      if (m.getParameterCount() != 0) continue;
-      if (m.getReturnType() == boolean.class) {
-        Knot.module.hook(m).intercept(chain -> Boolean.TRUE);
-        gated++;
-      } else if (m.getReturnType() == void.class) {
-        Knot.module.hook(m).intercept(chain -> null);
-        gated++;
-      }
+    int hooked = 0;
+    for (String name : new String[] {cfg.methodRollbackToDefaultIcon, cfg.methodVerifyGssData}) {
+      if (name == null || name.isEmpty()) continue;
+      Method m = Reflect.findMethodExact(facade, name);
+      Knot.module.hook(m).intercept(chain -> null);
+      hooked++;
     }
-    Knot.log("Knot: AppIcon gated " + gated + " facade methods on " + cfg.facadeImplClass);
+    Knot.log("Knot: AppIcon hooked " + hooked + " facade methods on " + cfg.facadeImplClass);
   }
 
   // Switches launcher aliases, called immediately before the process dies (restart

@@ -34,5 +34,29 @@ final class AppIconRules {
         f.classUsing(
             ClassMatcher.create().addMethod(sig("boolean")).addMethod(sig("void")),
             "appIconRepository");
+
+    String facade = c.appIcon.facadeImplClass;
+    if (facade.isEmpty()) return;
+    String facadePkg = Finder.packageOf(facade);
+    c.appIcon.methodRollbackToDefaultIcon =
+        facadeCoroutineLauncher(
+            f,
+            facade,
+            facadePkg,
+            "com.linecorp.line.settings.impl.customappicon.LineUserSettingsCustomAppIconFacadeImpl$rollbackToDefaultIconIfNeed$1");
+    c.appIcon.methodVerifyGssData =
+        facadeCoroutineLauncher(
+            f,
+            facade,
+            facadePkg,
+            "com.linecorp.line.settings.impl.customappicon.LineUserSettingsCustomAppIconFacadeImpl$verifyGssData$1");
+  }
+
+  private static String facadeCoroutineLauncher(
+      Finder f, String facade, String facadePkg, String coroutineName) {
+    String coro = f.classAnnotatedIn(facadePkg, coroutineName);
+    if (coro.isEmpty()) return "";
+    return f.method(
+        facade, sig("void").addInvoke(MethodMatcher.create().declaredClass(coro).name("<init>")));
   }
 }

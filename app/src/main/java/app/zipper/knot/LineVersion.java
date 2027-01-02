@@ -1049,6 +1049,8 @@ public class LineVersion {
       public String fieldIconName = "";
       public String fieldAliasName = "";
       public String facadeImplClass = "";
+      public String methodRollbackToDefaultIcon = "";
+      public String methodVerifyGssData = "";
     }
   }
 
