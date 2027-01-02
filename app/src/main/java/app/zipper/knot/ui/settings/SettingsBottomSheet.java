@@ -74,6 +74,14 @@ final class SettingsBottomSheet {
     return true;
   }
 
+  static void showContent(
+      Context ctx, String title, View content, Function<Runnable, View> footerFactory) {
+    Dialog sheet = LineBottomSheets.createDialog(ctx);
+    Runnable dismiss = sheet::dismiss;
+    View footer = footerFactory != null ? footerFactory.apply(dismiss) : null;
+    present(sheet, ctx, title, content, footer);
+  }
+
   static View createChoiceRow(
       LayoutInflater inflater,
       LinearLayout parent,
@@ -104,6 +112,11 @@ final class SettingsBottomSheet {
   }
 
   static View createMultiChoiceFooter(Context ctx, Runnable onCancel, Runnable onConfirm) {
+    return createActionFooter(ctx, ModuleResources.get(R.string.common_ok), onCancel, onConfirm);
+  }
+
+  static View createActionFooter(
+      Context ctx, String confirmLabel, Runnable onCancel, Runnable onConfirm) {
     LinearLayout bar = new LinearLayout(ctx);
     bar.setOrientation(LinearLayout.VERTICAL);
     bar.addView(
@@ -130,7 +143,7 @@ final class SettingsBottomSheet {
     TextView okBtn =
         createActionButton(
             ctx,
-            ModuleResources.get(R.string.common_ok),
+            confirmLabel,
             LineTheme.accentGreen(ctx),
             0,
             SettingsDialogs.RIPPLE_ON_ACCENT,
@@ -187,9 +200,8 @@ final class SettingsBottomSheet {
     return btn;
   }
 
-  private static void present(
-      Dialog sheet, Context ctx, String title, LinearLayout list, View footer) {
-    MaxHeightFrameLayout listFrame = wrapScrollableList(ctx, list);
+  private static void present(Dialog sheet, Context ctx, String title, View content, View footer) {
+    MaxHeightFrameLayout listFrame = wrapScrollableContent(ctx, content);
     SheetRootLayout root = new SheetRootLayout(ctx, listFrame);
     root.setBackground(sheetBackground(ctx));
     root.addView(createDragHandle(ctx));
@@ -217,10 +229,10 @@ final class SettingsBottomSheet {
     sheet.show();
   }
 
-  private static MaxHeightFrameLayout wrapScrollableList(Context ctx, LinearLayout list) {
+  private static MaxHeightFrameLayout wrapScrollableContent(Context ctx, View content) {
     ViewGroup scrollView = LineBottomSheets.createScrollContainer(ctx);
     scrollView.addView(
-        list,
+        content,
         new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 

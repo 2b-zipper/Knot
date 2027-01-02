@@ -24,6 +24,7 @@ import app.zipper.knot.ui.LineBottomSheets;
 import app.zipper.knot.utils.LineTheme;
 import app.zipper.knot.utils.ModuleResources;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 final class SettingsDialogs {
@@ -369,6 +370,30 @@ final class SettingsDialogs {
             .setNegativeButton(ModuleResources.get(R.string.settings_cancel), null)
             .show(),
         ctx);
+  }
+
+  static void showCustomSheet(
+      Context ctx,
+      String title,
+      String confirmLabel,
+      Function<Context, View> contentFactory,
+      Runnable onConfirm) {
+    Context sheetCtx = sheetContext(ctx);
+    View content = contentFactory.apply(sheetCtx);
+    if (content == null) return;
+    SettingsBottomSheet.showContent(
+        sheetCtx,
+        title,
+        content,
+        dismiss ->
+            SettingsBottomSheet.createActionFooter(
+                sheetCtx,
+                confirmLabel,
+                dismiss,
+                () -> {
+                  dismiss.run();
+                  onConfirm.run();
+                }));
   }
 
   static int dialogBorderColor(Context ctx) {

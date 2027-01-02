@@ -47,6 +47,7 @@
     <string name="sec_tabs_header">Tabs and header</string>
     <string name="sec_ai">AI</string>
     <string name="sec_font">Font</string>
+    <string name="sec_app_icon">App icon</string>
     <string name="sec_theme">Theme</string>
     <string name="sec_notification_message">Message notifications</string>
     <string name="sec_notification_delivery">Notification delivery</string>
@@ -237,6 +238,13 @@
     <string name="file_clear">Delete</string>
     <string name="file_picker_unavailable">Could not open the file picker.</string>
     <string name="file_import_failed">Could not import the selected file.</string>
+
+    <string name="opt_change_app_icon_label">Change the app icon</string>
+    <string name="opt_change_app_icon_desc">Lets you apply any app icon shipped in the APK — not just the ones LINE currently offers — and keeps your choice from being rolled back when LINE restarts.</string>
+    <string name="opt_app_icon_name_label">App icon</string>
+    <string name="opt_app_icon_name_desc">Chooses the launcher icon. Tap Apply, then restart LINE to switch.</string>
+    <string name="app_icon_default">Default</string>
+    <string name="app_icon_apply">Apply</string>
 
     <string name="opt_use_amoled_theme_label">Apply the AMOLED theme</string>
     <string name="opt_use_amoled_theme_desc">Applies the AMOLED theme. You have to turn off \"Apply the Black theme in dark mode\". Menus and dialogs are matched to the AMOLED palette as well.</string>

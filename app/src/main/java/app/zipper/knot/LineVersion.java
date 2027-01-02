@@ -79,6 +79,7 @@ public class LineVersion {
     public PermanentHideChat permanentHideChat = new PermanentHideChat();
     public PremiumBlock premiumBlock = new PremiumBlock();
     public OpenChat openChat = new OpenChat();
+    public AppIcon appIcon = new AppIcon();
 
     public static class KeywordAssist {
       @Since("26.15.0")
@@ -1039,6 +1040,15 @@ public class LineVersion {
       public String methodSeeMoreButton = "";
       public String floatingSeeLessClass = "";
       public String methodFloatingSeeLess = "";
+    }
+
+    public static class AppIcon {
+      public String iconEnumClass = "";
+      public String fieldIconName = "";
+      public String fieldAliasName = "";
+      public String facadeImplClass = "";
+      public String methodRollbackToDefaultIcon = "";
+      public String methodVerifyGssData = "";
     }
   }
 

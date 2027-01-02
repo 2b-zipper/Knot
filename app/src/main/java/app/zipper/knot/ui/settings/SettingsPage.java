@@ -346,6 +346,11 @@ public final class SettingsPage {
             item,
             SettingsPickers.homeTabTypeLabel(item),
             v -> SettingsPickers.openHomeTypePicker(ctx, dialog, item));
+      } else if (item == Main.options.appIconName) {
+        addPickerRow(
+            item,
+            SettingsPickers.appIconLabel(item),
+            v -> SettingsPickers.openAppIconPicker(ctx, dialog, item));
       } else if (item == Main.options.fcmFixMode) {
         addPickerRow(
             item,

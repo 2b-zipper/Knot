@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import app.zipper.knot.hooks.AppIconHook;
 import app.zipper.knot.utils.ModuleResources;
 
 /**
@@ -34,6 +35,13 @@ public final class RestartActivity extends Activity {
   private boolean relaunched;
 
   public static void restartNow(Context ctx) {
+    // Switch launcher alias just before exit (and before SettingsStore.flush) to avoid tearing
+    // down an active task.
+    try {
+      AppIconHook.applySavedIcon(ctx);
+    } catch (Throwable t) {
+      Knot.log("Knot: AppIcon switch on restart failed", t);
+    }
     requestRestart(ctx);
     System.exit(0);
   }
