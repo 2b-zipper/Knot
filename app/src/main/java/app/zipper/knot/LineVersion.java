@@ -94,6 +94,20 @@ public class LineVersion {
       public String inChatEligibilityMethod = "";
       public String globalSearchViewModelClass = "";
       public String globalSearchEligibilityMethod = "";
+      public String globalSearchActivityClass = "com.linecorp.line.search.impl.view.SearchActivity";
+      public String globalSearchPageFragmentClass =
+          "com.linecorp.line.search.impl.view.fragment.SearchResultPageFragment";
+      public String globalSearchToggleItemClass =
+          "com.linecorp.line.search.impl.model.result.aikeywordexpansion.SearchResultAiKeywordExpansionToggleViewItem";
+      public String globalSearchPageViewModelMethod = "";
+      public String globalSearchToggleMethod = "";
+      public String globalSearchUpdateMethod = "";
+      public String globalSearchViewTypeField = "";
+      public String globalSearchItemsField = "";
+      public String globalSearchViewModelStateField = "";
+      public String globalSearchStateClass = "";
+      public String globalSearchStateSetCheckedMethod = "";
+      public String globalSearchStateFlowField = "";
 
       @Since("26.19.0")
       public String subscriptionCheckClass = "";
@@ -108,6 +122,12 @@ public class LineVersion {
       public String resSearchBarInput = "searchbar_input_text";
       public String resSearchBarCancel = "searchbar_cancel_button";
       public String resSearchBarIcon = "v2_common_search_icon";
+      public String resGlobalSearchBarInput = "input_text";
+      public String resGlobalSearchBarCancel = "clear_button";
+      public String resGlobalSearchBarIcon = "search_loupe_icon";
+      public String resGlobalSearchEmptyToggle = "search_ai_toggle_compose_view";
+      public String resGlobalSearchContentList = "content_recycler_view";
+      public String resGlobalSearchListToggle = "search_ai_keyword_expansion_toggle_compose_view";
       public String resOnColor = "primaryFill";
       public String resTitle = "search_keywordassist_title_keywordassist";
     }

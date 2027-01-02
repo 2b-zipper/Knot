@@ -4,13 +4,19 @@ import static app.zipper.knot.mapping.Finder.sig;
 
 import app.zipper.knot.LineVersion;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.luckypray.dexkit.query.enums.StringMatchType;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.result.FieldData;
 import org.luckypray.dexkit.result.MethodData;
+import org.luckypray.dexkit.result.UsingFieldData;
 
 final class ChatRules {
 
@@ -325,7 +331,7 @@ final class ChatRules {
     }
     c.keywordAssist.globalSearchViewModelClass =
         f.returnTypeWhere(
-            "com.linecorp.line.search.impl.view.fragment.SearchResultPageFragment",
+            c.keywordAssist.globalSearchPageFragmentClass,
             ClassMatcher.create()
                 .addField(
                     FieldMatcher.create()
@@ -333,5 +339,85 @@ final class ChatRules {
                             "com.linecorp.line.search.impl.model.result.collapse.SearchResultCollapseState")));
     c.keywordAssist.globalSearchEligibilityMethod =
         f.method(c.keywordAssist.globalSearchViewModelClass, eligibility);
+
+    String globalVm = c.keywordAssist.globalSearchViewModelClass;
+    String tabViewType = "com.linecorp.line.search.impl.model.result.view.SearchResultTabViewType";
+    c.keywordAssist.globalSearchPageViewModelMethod =
+        f.methodOf(c.keywordAssist.globalSearchPageFragmentClass, globalVm);
+
+    MethodData globalToggle =
+        f.methodData(
+            globalVm,
+            MethodMatcher.create()
+                .returnType("void")
+                .paramTypes("boolean")
+                .addUsingField(FieldMatcher.create().type(tabViewType).name("CONTENT")));
+    c.keywordAssist.globalSearchToggleMethod = Finder.name(globalToggle);
+
+    MethodData globalUpdate =
+        f.methodData(
+            globalVm,
+            MethodMatcher.create()
+                .returnType("void")
+                .addUsingField(
+                    FieldMatcher.create().type(tabViewType).name("EMPTY_AI_KEYWORD_EXPANSION")));
+    c.keywordAssist.globalSearchUpdateMethod = Finder.name(globalUpdate);
+
+    List<MethodData> stateSetters = new ArrayList<>();
+    for (MethodData callee : Finder.invokes(globalToggle)) {
+      if (callee.getClassName().equals(globalVm)) continue;
+      if (!"void".equals(callee.getReturnTypeName())) continue;
+      if (!callee.getParamTypeNames().equals(Collections.singletonList("boolean"))) continue;
+      stateSetters.add(callee);
+    }
+    if (stateSetters.size() == 1) {
+      MethodData setter = stateSetters.get(0);
+      c.keywordAssist.globalSearchStateClass = setter.getClassName();
+      c.keywordAssist.globalSearchStateSetCheckedMethod = setter.getName();
+    }
+    c.keywordAssist.globalSearchViewModelStateField =
+        f.fieldOf(globalVm, c.keywordAssist.globalSearchStateClass);
+
+    c.keywordAssist.globalSearchViewTypeField =
+        uniqueFieldName(globalToggle, globalVm, t -> t.startsWith("androidx.lifecycle."));
+
+    Set<String> updateLiveData =
+        usedFieldNames(globalUpdate, globalVm, t -> t.startsWith("androidx.lifecycle."));
+    MethodData pageOnResume =
+        f.methodData(
+            c.keywordAssist.globalSearchPageFragmentClass,
+            MethodMatcher.create().name("onResume").paramCount(0));
+    Set<String> resumeVmFields = usedFieldNames(pageOnResume, globalVm, t -> true);
+    updateLiveData.retainAll(resumeVmFields);
+    c.keywordAssist.globalSearchItemsField =
+        updateLiveData.size() == 1 ? updateLiveData.iterator().next() : "";
+
+    String stateClass = c.keywordAssist.globalSearchStateClass;
+    String stateSetter = c.keywordAssist.globalSearchStateSetCheckedMethod;
+    if (!stateClass.isEmpty() && !stateSetter.isEmpty() && !c.kotlin.stateFlowImplClass.isEmpty()) {
+      MethodData setChecked =
+          f.methodData(stateClass, MethodMatcher.create().name(stateSetter).paramTypes("boolean"));
+      c.keywordAssist.globalSearchStateFlowField =
+          uniqueFieldName(setChecked, stateClass, c.kotlin.stateFlowImplClass::equals);
+    }
+  }
+
+  private static Set<String> usedFieldNames(
+      MethodData method, String owner, Predicate<String> typePredicate) {
+    Set<String> names = new LinkedHashSet<>();
+    if (method == null || owner.isEmpty()) return names;
+    for (UsingFieldData use : method.getUsingFields()) {
+      FieldData field = use.getField();
+      if (owner.equals(field.getClassName()) && typePredicate.test(field.getTypeName())) {
+        names.add(field.getName());
+      }
+    }
+    return names;
+  }
+
+  private static String uniqueFieldName(
+      MethodData method, String owner, Predicate<String> typePredicate) {
+    Set<String> names = usedFieldNames(method, owner, typePredicate);
+    return names.size() == 1 ? names.iterator().next() : "";
   }
 }
