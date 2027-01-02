@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.content.res.TypedArray;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
@@ -43,6 +45,8 @@ public class AmoledThemeHook implements BaseHook {
   };
 
   private static final String PRIMARY_BACKGROUND = "primaryBackground";
+  // AssetManager dereferences dark-mode canvas color aliases to linegray900 before Java sees them.
+  private static final String NIGHT_CANVAS_COLOR = "linegray900";
   private static final String[] PASSCODE_BACKGROUND_VIEWS = {
     "passcode_bg", "passcode_top", "passcode_fake_status_bar"
   };
@@ -74,6 +78,7 @@ public class AmoledThemeHook implements BaseHook {
   private static final int[] NO_COLOR = new int[0];
 
   private static final Map<Integer, int[]> resIdCache = new ConcurrentHashMap<>();
+  private static final Map<Integer, Boolean> blackDrawableCache = new ConcurrentHashMap<>();
   private static volatile int navigationBarBackgroundId = -1;
 
   @Override
@@ -228,6 +233,16 @@ public class AmoledThemeHook implements BaseHook {
           return chain.proceed();
         };
 
+    Hooker colorDrawableHook =
+        chain -> {
+          if (enabled()
+              && isBlackColorDrawable(
+                  (Resources) chain.getThisObject(), (Integer) chain.getArg(0))) {
+            return new ColorDrawable(BLACK);
+          }
+          return chain.proceed();
+        };
+
     Knot.module
         .hook(Reflect.findMethodExact(Resources.class, "getColor", int.class))
         .intercept(colorHook);
@@ -243,6 +258,48 @@ public class AmoledThemeHook implements BaseHook {
             Reflect.findMethodExact(
                 Resources.class, "getColorStateList", int.class, Resources.Theme.class))
         .intercept(colorStateListHook);
+    // XML @color drawables bypass Resources.getColor; restrict replacement to BLACK tokens so
+    // pills, dividers, and pressed states stay intact.
+    Knot.module
+        .hook(Reflect.findMethodExact(Resources.class, "getDrawable", int.class))
+        .intercept(colorDrawableHook);
+    Knot.module
+        .hook(
+            Reflect.findMethodExact(
+                Resources.class, "getDrawable", int.class, Resources.Theme.class))
+        .intercept(colorDrawableHook);
+    Knot.module
+        .hook(
+            Reflect.findMethodExact(Resources.class, "getDrawableForDensity", int.class, int.class))
+        .intercept(colorDrawableHook);
+    Knot.module
+        .hook(
+            Reflect.findMethodExact(
+                Resources.class,
+                "getDrawableForDensity",
+                int.class,
+                int.class,
+                Resources.Theme.class))
+        .intercept(colorDrawableHook);
+    Knot.module
+        .hook(Reflect.findMethodExact(TypedArray.class, "getDrawable", int.class))
+        .intercept(
+            chain -> {
+              if (enabled()) {
+                try {
+                  TypedArray a = (TypedArray) chain.getThisObject();
+                  int index = (Integer) chain.getArg(0);
+                  int type = a.getType(index);
+                  if (type >= TypedValue.TYPE_FIRST_COLOR_INT
+                      && type <= TypedValue.TYPE_LAST_COLOR_INT
+                      && isBlackColorDrawable(a.getResources(), a.getResourceId(index, 0))) {
+                    return new ColorDrawable(BLACK);
+                  }
+                } catch (Throwable ignored) {
+                }
+              }
+              return chain.proceed();
+            });
 
     log("routing " + colors.size() + " color tokens through theme");
   }
@@ -254,17 +311,39 @@ public class AmoledThemeHook implements BaseHook {
 
     Integer color = null;
     try {
-      String entryName = res.getResourceEntryName(id);
-      if (SCHEDULED_MESSAGE_BLACK_COLORS.contains(entryName)) {
-        color = BLACK;
-      } else {
-        Map<String, Integer> colors = AmoledThemeBundle.semanticColors();
-        if (colors != null) color = colors.get(entryName);
+      if ("color".equals(res.getResourceTypeName(id))) {
+        color = resolveColorToken(res.getResourceEntryName(id));
       }
     } catch (Throwable ignored) {
     }
     resIdCache.put(id, color == null ? NO_COLOR : new int[] {color});
     return color;
+  }
+
+  // Only used for ColorDrawable replacements so text/icon lookups are unaffected.
+  private static boolean isBlackColorDrawable(Resources res, int id) {
+    if ((id >>> 24) != 0x7f) return false;
+    Boolean cached = blackDrawableCache.get(id);
+    if (cached != null) return cached;
+
+    boolean black = false;
+    try {
+      if ("color".equals(res.getResourceTypeName(id))) {
+        String entryName = res.getResourceEntryName(id);
+        black =
+            NIGHT_CANVAS_COLOR.equals(entryName)
+                || Integer.valueOf(BLACK).equals(resolveColorToken(entryName));
+      }
+    } catch (Throwable ignored) {
+    }
+    blackDrawableCache.put(id, black);
+    return black;
+  }
+
+  private static Integer resolveColorToken(String entryName) {
+    if (SCHEDULED_MESSAGE_BLACK_COLORS.contains(entryName)) return BLACK;
+    Map<String, Integer> colors = AmoledThemeBundle.semanticColors();
+    return colors != null ? colors.get(entryName) : null;
   }
 
   private void installWindowBlackening() {
